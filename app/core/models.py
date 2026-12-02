@@ -9,12 +9,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 PIPELINE_VERSION = "v0.2.0"
 SCHEMA_VERSION = "v0.2.0"
 MAX_PERSONAS = 25  # user-selectable panel size ceiling (schema-level bound)
+MAX_QUESTIONS = 5  # per-run question cap (bank is larger; users pick a subset)
 PROMPT_VERSIONS = {
     "personas": "personas-v5",
     "extract_ad": "extract_ad-v2",
     "extract_banner": "extract_banner-v1",
     "extract_design": "extract_design-v1",
-    "respond": "respond-v3",
+    "respond": "respond-v4",
     "synthesize": "synthesize-v1",
     "consistency": "consistency-v2",
     "critic": "critic-v1",
@@ -38,7 +39,11 @@ Confidence = Annotated[int, Field(ge=0, le=100)]
 
 SupportedImageMime = Literal["image/jpeg", "image/png"]
 
-QuestionId = Literal["attention", "clarity", "relevance", "credibility", "action_intent"]
+QuestionId = Literal[
+    "attention", "clarity", "relevance", "credibility", "action_intent",
+    "brand_salience", "distinctiveness", "emotional_response", "memorability",
+    "information_sufficiency",
+]
 
 PersuasionStrategy = Literal[
     "emotional_appeal",

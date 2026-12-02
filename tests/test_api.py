@@ -130,3 +130,29 @@ def test_persona_count_participates_in_idempotency_key():
     assert app.state.llm_client.n_calls > n_after_first
     assert r1.json()["evaluation_id"] != r2.json()["evaluation_id"]
     app.state.llm_client = None
+
+
+# ---------------- question cap ----------------
+
+def test_six_question_ids_rejected_without_llm_calls():
+    fake = full_fake()
+    app.state.llm_client = fake
+    c = TestClient(app)
+    six = "attention,clarity,relevance,credibility,action_intent,brand_salience"
+    r = c.post("/api/evaluations", data={**FORM, "question_ids": six}, files=_files())
+    assert r.status_code == 422, r.text
+    assert fake.n_calls == 0
+    app.state.llm_client = None
+
+
+def test_five_question_ids_accepted_and_scored():
+    five = ["attention", "clarity", "relevance", "credibility", "action_intent"]
+    app.state.llm_client = full_fake()
+    c = TestClient(app)
+    r = c.post("/api/evaluations", data={**FORM, "question_ids": ",".join(five)},
+               files=_files())
+    assert r.status_code == 200, r.text
+    per_question = r.json()["scores"]["per_question"]
+    assert [q["question_id"] for q in per_question] == five
+    assert all(q["count"] > 0 for q in per_question)
+    app.state.llm_client = None

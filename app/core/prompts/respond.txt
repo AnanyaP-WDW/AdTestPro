@@ -14,13 +14,16 @@ Rules:
 - Output COMPACT single-line JSON: no pretty-printing, no commentary.
 
 Return EXACTLY this JSON shape (no other top-level keys):
-{"answers": [{"question_id": "attention|clarity|relevance|credibility|action_intent",
+{"answers": [{"question_id": "<one of the requested question ids>",
    "rating": 1,
    "not_enough_information": false,
    "explanation": "one or two sentences in character, naming the persona attribute that drove the rating and citing the ad's visible details",
    "evidence_ids": ["o1"],
    "confidence": 80}]}
-One entry per requested question. If evidence is insufficient: rating must be null,
+Return exactly one answer per question id supplied in the user message; question_id must be one of
+the requested ids. If the ad does not show enough to judge a question (no visible brand, teaser
+creative, no visible offer/price), set not_enough_information=true with a short explanation instead
+of guessing a low rating. When evidence is insufficient: rating must be null,
 not_enough_information must be true, and evidence_ids may be empty.
 confidence is an integer 0-100.
-PROMPT_VERSION: respond-v3
+PROMPT_VERSION: respond-v4

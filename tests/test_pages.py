@@ -92,6 +92,16 @@ def test_form_renders_with_wired_fields():
     assert "image-preview-img" in html
 
 
+def test_form_render_question_bank_and_cap():
+    c = TestClient(app)
+    html = c.get("/").text
+    assert len(re.findall(r'<input[^>]*name="question_ids"', html)) == 10
+    assert "up to 5" in html
+    for qid in ("brand_salience", "distinctiveness", "emotional_response",
+                "memorability", "information_sufficiency"):
+        assert f'value="{qid}"' in html, qid
+
+
 def test_form_labels_match_controls():
     c = TestClient(app)
     html = c.get("/").text

@@ -27,6 +27,13 @@ def test_prefs_helpers_and_no_image():
     assert "image" not in data  # the uploaded creative is never stored
 
 
+def test_remembered_questions_clamped_to_five():
+    data = {"question_ids": ["attention", "clarity", "relevance", "credibility",
+                             "action_intent", "brand_salience", "distinctiveness"]}
+    assert prefs.question_ids(data) == ["attention", "clarity", "relevance",
+                                        "credibility", "action_intent"]
+
+
 def test_data_dir_respects_env(tmp_path, monkeypatch):
     target = tmp_path / "data"
     monkeypatch.setenv("ADTESTPRO_DATA_DIR", str(target))

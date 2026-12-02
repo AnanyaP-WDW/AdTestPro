@@ -32,6 +32,11 @@ QUESTION_LABELS = {
     "relevance": "Relevance",
     "credibility": "Credibility",
     "action_intent": "Action intent",
+    "brand_salience": "Brand salience",
+    "distinctiveness": "Distinctiveness",
+    "emotional_response": "Emotional response",
+    "memorability": "Memorability",
+    "information_sufficiency": "Information sufficiency",
 }
 STANCE_ORDER = ["skeptical", "neutral", "receptive"]
 FAMILIARITY_ORDER = ["new", "casual", "regular", "expert"]

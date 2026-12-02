@@ -84,9 +84,9 @@
   boxes.forEach(function (b) {
     b.addEventListener("change", function () {
       var checked = form.querySelectorAll('input[name="question_ids"]:checked').length;
-      if (checked > 3) {
+      if (checked > 5) {
         b.checked = false;
-        setFieldError(b, "Up to 3 questions per run. Unselect one to add another.");
+        setFieldError(b, "Up to 5 questions per run. Unselect one to add another.");
       } else {
         clearFieldError(b);
       }

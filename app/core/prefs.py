@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.media import KINDS
+from app.core.models import MAX_QUESTIONS
 from app.core.paths import data_dir
 
 PREFERENCES_FILENAME = "preferences.json"
@@ -89,4 +90,6 @@ def creative_kind(prefs: dict) -> str:
 
 def question_ids(prefs: dict) -> list[str]:
     ids = prefs.get("question_ids")
-    return [str(q) for q in ids] if isinstance(ids, list) and ids else list(DEFAULT_QUESTIONS)
+    if not isinstance(ids, list) or not ids:
+        return list(DEFAULT_QUESTIONS)
+    return [str(q) for q in ids][:MAX_QUESTIONS]

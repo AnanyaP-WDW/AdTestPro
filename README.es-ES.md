@@ -22,7 +22,7 @@
   <a href="https://github.com/AnanyaP-WDW/AdTestPro/actions/workflows/ci.yml"><img src="https://github.com/AnanyaP-WDW/AdTestPro/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AnanyaP-WDW/AdTestPro/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPLv3%20%7C%20commercial-blue" alt="Licencia: GPLv3 o comercial"></a>
   <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11">
-  <img src="https://img.shields.io/badge/tests-225%20offline-brightgreen" alt="225 pruebas offline">
+  <img src="https://img.shields.io/badge/tests-229%20offline-brightgreen" alt="229 pruebas offline">
   <img src="https://img.shields.io/badge/built%20with-FastAPI-009485" alt="Hecho con FastAPI">
 </p>
 
@@ -55,7 +55,7 @@ audiencia, extracción estructurada, panel de cobertura y metodología.
 
 | Preparación de la investigación | Estado pendiente honesto |
 |---|---|
-| **Paso 3** — elige hasta 3 dimensiones de puntuación y dimensiona el panel (1–25 personas); el resumen de la ejecución refleja tu selección. | Sin barras de progreso falsas: una línea de estado y un cronómetro mientras las personas responden de forma independiente. |
+| **Paso 3** — elige hasta 5 preguntas de un banco de diez y dimensiona el panel (1–25 personas); el resumen de la ejecución refleja tu selección. | Sin barras de progreso falsas: una línea de estado y un cronómetro mientras las personas responden de forma independiente. |
 | ![Preparación de la investigación con tarjetas de preguntas y tamaño del panel](assets/screenshot-research-setup.png) | ![Estado pendiente honesto mientras se ejecuta la evaluación](assets/screenshot-pending.png) |
 
 <a id="problem"></a>
@@ -80,7 +80,7 @@ panel humano, no para sustituir ese panel.
 | **Flujo de flash poll** | Subir → definir audiencia → puntuar → iterar. Un ciclo completo tarda 1–3 minutos. Cambia una variable a la vez para aislar qué mueve la aguja, o ejecuta el mismo brief con creatividades distintas para comparar señales. La comparación A/B estructurada está prevista en la [hoja de ruta](#roadmap). |
 | **Panel de cobertura, no personas falsas** | Hasta 25 personas (12 por defecto) que abarcan tus puntos de dolor, intereses, familiaridad, sensibilidad al precio y postura de escéptico→receptivo, además de **especificidad relevante para la decisión**: cada persona recibe una situación concreta, un trabajo por realizar, su alternativa actual, objeciones, necesidades de prueba y coste de cambio. Cada dato se remonta a tu brief (`supplied`) o a una inferencia (`hypothesis + basis`). Sin nombres, sin historias personales, sin atributos sensibles. |
 | **Separación entre observación e interpretación** | Texto visible (exacto), marca, afirmaciones, CTA con citas de evidencia y regiones de la imagen, mantenidos aparte de las lecturas de tono/simbolismo/persuasión. Si falta el logotipo, el precio o el CTA, se mantiene `unknown`, nunca se inventa. |
-| **Rúbricas estables de 1–5** | Atención, claridad, relevancia, credibilidad, intención de acción, cada una con anclas de comportamiento. El desacuerdo amplía el rango en lugar de diluirlo con promedios; las opiniones minoritarias sobreviven a la síntesis por construcción. |
+| **Rúbricas estables de 1–5** | Un banco de diez rúbricas —atención, claridad, relevancia, credibilidad, intención de acción, notoriedad de marca, diferenciación, respuesta emocional, memorabilidad y suficiencia de información—, cada una con anclas de comportamiento; elige hasta cinco por ejecución. El desacuerdo amplía el rango en lugar de diluirlo con promedios; las opiniones minoritarias sobreviven a la síntesis por construcción. |
 | **Diversificación entre modelos** | Un grupo opcional `ADTESTPRO_MODELS` rota modelos entre las personas durante la puntuación, para que los sesgos de un único proveedor no dominen todos los juicios. La extracción de imágenes usa un modelo de visión dedicado. Los modelos por llamada se registran en los comprobantes. |
 | **Comprobantes** | Cada ejecución registra IDs de modelo, hashes de prompt, uso de tokens, latencia, reparaciones, avisos y revisión del código. La repetición en caché es determinista bit a bit. |
 | **Claves de proveedor y modelos autoalojados** | Desde la pestaña **Settings**, añade / edita / activa / revela / elimina claves de proveedor con nombre (cada una con su propia Base URL) y elige el modelo principal, el grupo de puntuación y el modelo de imagen entre las casillas probadas. Los secretos permanecen en el `settings.local.json` ignorado por git (permisos 0600) o en el llavero de tu sistema operativo; las claves nunca se leen desde `.env`. |
@@ -157,7 +157,7 @@ modelo de texto principal, un grupo de puntuación opcional (las casillas probad
 de imagen y el tiempo de espera por llamada; no hacen falta archivos de entorno.
 
 Después abre `http://localhost:8000/`, rellena el brief, sube un PNG/JPEG (≤15MB), elige hasta
-3 preguntas, define el tamaño del panel y ejecuta. `GET /ready` informa `{"ready": true}` cuando
+5 preguntas del banco de diez rúbricas, define el tamaño del panel y ejecuta. `GET /ready` informa `{"ready": true}` cuando
 está configurado; `GET /health` es la sonda de actividad offline.
 
 Cada ejecución almacenada puede descargarse como **PDF** desde la página del informe o desde la
@@ -219,8 +219,8 @@ Devuelve un único `EvaluationResult`: `status`, `brief`, `personas`, `extractio
 La cabecera opcional `Idempotency-Key` permite repetir de forma segura. Contratos completos:
 `/openapi.json`; documentación interactiva en `/docs`.
 
-Coste: ~$0.05–0.15 por ejecución de 12 personas × 3 preguntas, escalando linealmente con el
-tamaño del panel.
+Coste: ~$0.05–0.15 por una ejecución de 12 personas × 3 preguntas; la cifra escala con el
+tamaño del panel y el número de preguntas.
 
 <a id="self-hosting"></a>
 ## Autoalojamiento y seguridad
@@ -320,7 +320,7 @@ AdTestPro tiene **doble licencia**: código abierto bajo **GPLv3**, o una **lice
   puerta y qué está bloqueado por datos humanos
 - `benchmarks/evaluate.py` — métricas + repetición determinista (`replay-cached`, `replay-fresh`)
   + la ablación de personas genéricas frente a específicas (`specificity --brief … --image …`)
-- 225 pruebas offline (`pytest tests/`) ejecutan la tubería completa sobre fixtures sin red
+- 229 pruebas offline (`pytest tests/`) ejecutan la tubería completa sobre fixtures sin red
 
 <a id="research-grounding"></a>
 ## Base de investigación
