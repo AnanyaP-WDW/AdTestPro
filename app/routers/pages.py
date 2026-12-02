@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 from dataclasses import replace
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from app.core.pipeline import (
@@ -18,44 +19,42 @@ from app.core.pipeline import (
     QUESTION_IDS,
     QUESTIONS,
     BriefInvalid,
+    normalize_kind,
     run_pipeline,
     select_questions,
     verify_image,
 )
+from app.core.active import ACTIVE, consume_task_error, new_run_id
+from app.core.media import KIND_LABELS
 from app.core.models import AudienceBrief, EvaluationResult
 from app.core import runs as runs_store
+from app.core import prefs as prefs_store
 from app.core.runs import RunRecordError
 from app.core.settings import (
+    DEFAULT_BASE_URL,
+    DEFAULT_MODEL,
     ApiKey,
     ProviderSettings,
     apply_settings,
+    base_url_error,
+    key_looks_wrong,
+    mismatch_warnings,
     new_key_id,
     probe_connection,
+    resolve_base_url,
     save_settings,
+)
+from app.report.pdf import engine_available, render_pdf
+from app.report.view import (
+    QUESTION_LABELS,
+    STATUS_LABELS,
+    build_report_view,
 )
 
 router = APIRouter(tags=["pages"])
 
-# Human-readable labels; raw ids stay in data attributes for tests/provenance.
-STATUS_LABELS = {
-    "complete": ("Complete", "ok"),
-    "complete_with_warnings": ("Complete — with warnings", "warn"),
-    "complete_high_disagreement": ("Complete — high disagreement", "warn"),
-    "insufficient_evidence": ("Insufficient evidence", "warn"),
-    "persona_invalid": ("Brief rejected", "danger"),
-    "extraction_invalid": ("Ad could not be analyzed", "danger"),
-    "budget_exhausted": ("Time budget exceeded", "danger"),
-    "pipeline_error": ("Run failed", "danger"),
-}
-QUESTION_LABELS = {
-    "attention": "Attention",
-    "clarity": "Clarity",
-    "relevance": "Relevance",
-    "credibility": "Credibility",
-    "action_intent": "Action intent",
-}
-
 THUMB_MAX_PX = 320  # bounded report thumbnail; originals are never stored
+LARGE_THUMB_MAX_PX = 1000  # banners/design comps must stay legible at native scale
 
 
 def _templates(request: Request):
@@ -70,22 +69,32 @@ def _readiness(request: Request) -> tuple[bool, list[str]]:
     return False, ["Provider API key"]
 
 
-def _display_ctx(qids: list[str]) -> dict:
-    """Shared display maps for templates: labels, full question text."""
-    return {
-        "q_labels": QUESTION_LABELS,
-        "q_texts": {q.id: q.text for q in QUESTIONS.values()},
-        "selected_labels": [QUESTION_LABELS.get(q, q) for q in qids],
-    }
+def _app_css() -> str:
+    """Inline the app stylesheet so the PDF renders without fetching URLs."""
+    try:
+        from pathlib import Path
+        return (Path(__file__).resolve().parents[1] / "static" / "app.css").read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
-def _thumbnail_uri(content: bytes, mime: str) -> Optional[str]:
+def _asset_data_uri(filename: str) -> str:
+    """Inline a repo asset (e.g. the logo) as a data URI for the PDF cover."""
+    try:
+        from pathlib import Path
+        raw = (Path(__file__).resolve().parents[2] / "assets" / filename).read_bytes()
+        return "data:image/svg+xml;base64," + base64.b64encode(raw).decode("ascii")
+    except OSError:
+        return ""
+
+
+def _thumbnail_uri(content: bytes, mime: str, max_px: int = THUMB_MAX_PX) -> Optional[str]:
     """Bounded in-memory thumbnail as a data URI. Never exposes files or paths."""
     try:
         from PIL import Image
 
         img = Image.open(io.BytesIO(content))
-        img.thumbnail((THUMB_MAX_PX, THUMB_MAX_PX))
+        img.thumbnail((max_px, max_px))
         buf = io.BytesIO()
         img.convert("RGB").save(buf, format="JPEG", quality=70)
         return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
@@ -115,17 +124,33 @@ def _field_errors(form: dict) -> dict[str, str]:
 
 @router.get("/", response_class=HTMLResponse)
 async def form_page(request: Request):
+    active = ACTIVE.current()
+    if active is not None:
+        # One run at a time: every visitor lands on the live view.
+        return RedirectResponse(url=f"/runs/{active.evaluation_id}/live", status_code=303)
     ready, missing = _readiness(request)
+    prefs = prefs_store.load_prefs()
     return _templates(request).TemplateResponse(request, "form.html", {
         "ready": ready, "ready_missing": missing, "nav": "evaluate",
-        "form_values": {}, "field_errors": {}, "question_ids_list": QUESTION_IDS,
+        "form_values": prefs_store.form_values(prefs), "field_errors": {},
+        "selected_questions": prefs_store.question_ids(prefs),
+        "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
-        "persona_count_default": PERSONA_COUNT, "persona_count_max": MAX_PERSONAS,
+        "persona_count_default": prefs_store.persona_count(prefs, PERSONA_COUNT),
+        "persona_count_max": MAX_PERSONAS,
+        "creative_kind": prefs_store.creative_kind(prefs),
     })
 
 
+@router.post("/preferences/clear")
+async def clear_preferences():
+    """Forget the remembered evaluation-form inputs (never stored the image)."""
+    prefs_store.clear_prefs()
+    return RedirectResponse(url="/", status_code=303)
+
+
 def _render_form_error(request: Request, status: int, title: str, errors: dict[str, str],
-                       form_values: dict, qids: list[str]):
+                       form_values: dict, qids: list[str], creative_kind: str = "image"):
     ready, missing = _readiness(request)
     return _templates(request).TemplateResponse(request, "form.html", {
         "ready": ready, "ready_missing": missing, "nav": "evaluate",
@@ -134,54 +159,19 @@ def _render_form_error(request: Request, status: int, title: str, errors: dict[s
         "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
         "persona_count_default": PERSONA_COUNT, "persona_count_max": MAX_PERSONAS,
+        "creative_kind": creative_kind,
     }, status_code=status)
 
 
-def _results_ctx(result, qids: list[str], thumb_uri, persona_count_fallback: int = 0) -> dict:
-    """Shared report context for fresh runs and stored history (results.html)."""
-    obs_ids = {o.id for o in result.extraction.observations} if result.extraction else set()
-    response_map = {r.persona_id: r.answers for r in result.responses}
-    response_models = {r.persona_id: r.model for r in result.responses}
-    rated = [q for q in result.scores.per_question if q.mean is not None]
-    highest = max(rated, key=lambda q: q.mean) if rated else None
-    lowest = min(rated, key=lambda q: q.mean) if rated else None
-    stance_counts: dict[str, int] = {}
-    fam_counts: dict[str, int] = {}
-    if result.personas:
-        for p in result.personas.personas:
-            stance_counts[p.stance] = stance_counts.get(p.stance, 0) + 1
-            fam_counts[p.category_familiarity] = fam_counts.get(p.category_familiarity, 0) + 1
-    # Debias receipt: which models actually scored, from how many vendors.
-    from app.core.settings import VENDOR_NAMES, pool_vendors  # local: avoid import churn
-
-    scoring_models: list[str] = []
-    for c in result.trace.calls:
-        if c.stage == "respond" and c.model not in scoring_models:
-            scoring_models.append(c.model)
-    extraction_models = [c.model for c in result.trace.calls if c.stage == "extraction"][:1]
-    vendors = pool_vendors(scoring_models)
-    vendor_txt = ", ".join(VENDOR_NAMES.get(v, v) for v in vendors) if vendors else "—"
-    mix_note = None
-    if scoring_models:
-        mix_note = (f"Scored by {len(scoring_models)} model(s) across {len(vendors)} "
-                    f"vendor(s) [{vendor_txt}]")
-        if len(vendors) == 1:
-            mix_note += " — single-family pool, family bias not hedged"
-    return {
-        "result": result,
-        "status_label": STATUS_LABELS.get(result.status, (result.status, "warn"))[0],
-        "status_kind": STATUS_LABELS.get(result.status, (result.status, "warn"))[1],
-        "thumb_uri": thumb_uri,
-        "obs_ids": obs_ids,
-        "response_map": response_map,
-        "response_models": response_models,
-        "panel_size": len(result.personas.personas) if result.personas else persona_count_fallback,
-        "highest": highest, "lowest": lowest,
-        "stance_counts": stance_counts, "fam_counts": fam_counts,
-        "scoring_models": scoring_models, "extraction_models": extraction_models,
-        "mix_note": mix_note,
-        **_display_ctx(qids),
-    }
+def _results_ctx(result, qids: list[str], thumb_uri, persona_count_fallback: int = 0,
+                 pdf_available: bool = False) -> dict:
+    """Shared report context for fresh runs and stored history (results.html + PDF)."""
+    ctx = build_report_view(result, qids)
+    ctx["thumb_uri"] = thumb_uri
+    ctx["pdf_available"] = pdf_available
+    if not ctx["panel_size"]:
+        ctx["panel_size"] = persona_count_fallback
+    return ctx
 
 
 @router.post("/evaluate", response_class=HTMLResponse)
@@ -199,6 +189,7 @@ async def evaluate_page(
     price_sensitivity: Optional[str] = Form(None),
     brand_familiarity: Optional[str] = Form(None),
     persona_count: int = Form(PERSONA_COUNT),
+    creative_kind: str = Form("image"),
     image: UploadFile = File(...),
 ):
     tpl = _templates(request)
@@ -216,10 +207,15 @@ async def evaluate_page(
         "price_sensitivity": price_sensitivity or None,
         "brand_familiarity": brand_familiarity or None,
     }
-    keep = dict(brief_data, persona_count=persona_count)
+    keep = dict(brief_data, persona_count=persona_count, creative_kind=creative_kind)
 
     # Boundary validation before any LLM call; values preserved on failure.
     errors = _field_errors(brief_data)
+    try:
+        kind = normalize_kind(creative_kind)
+    except ValueError:
+        kind = "image"
+        errors["creative_kind"] = "Pick a supported creative type."
     if not (1 <= persona_count <= MAX_PERSONAS):
         errors["persona_count"] = f"Panel size must be between 1 and {MAX_PERSONAS}."
     if not qids:
@@ -231,36 +227,68 @@ async def evaluate_page(
             errors["question_ids"] = str(e)
     if errors:
         return _render_form_error(request, 422, "Fix the highlighted fields and resubmit.",
-                                  errors, keep, qids)
+                                  errors, keep, qids, kind)
+
+    # Remember the valid inputs for next time (never the image).
+    try:
+        prefs_store.save_prefs(prefs_store.snapshot(keep, persona_count, qids))
+    except OSError:
+        pass  # a read-only data dir must never break a run
+
+    active = ACTIVE.current()
+    if active is not None:
+        return RedirectResponse(url=f"/runs/{active.evaluation_id}/live?busy=1",
+                                status_code=303)
 
     content = await image.read(MAX_IMAGE_BYTES + 2)
     try:
         content, mime, checksum = verify_image(content, image.filename or "upload",
                                                image.content_type or "application/octet-stream")
     except Exception as e:
-        return _render_form_error(request, 422, "The image could not be used.",
-                                  {"image": str(e)}, keep, qids)
+        return _render_form_error(request, 422, "The creative could not be used.",
+                                  {"image": str(e)}, keep, qids, kind)
 
+    eid = new_run_id()
+    if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids)):
+        current = ACTIVE.current()
+        target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/"
+        return RedirectResponse(url=target, status_code=303)
+
+    client = getattr(request.app.state, "llm_client", None)
+
+    async def _run_tracked() -> tuple[EvaluationResult, Optional[str], Optional[str]]:
+        try:
+            result = await run_pipeline(
+                brief_data=brief_data, image=content,
+                filename=image.filename or "upload",
+                content_type=mime,
+                question_ids=qids, client=client, persona_count=persona_count,
+                kind=kind, evaluation_id=eid, progress=ACTIVE.update,
+            )
+            thumb = _thumbnail_uri(
+                content, mime,
+                LARGE_THUMB_MAX_PX if kind in ("banner", "design") else THUMB_MAX_PX)
+            return result, thumb, runs_store.record(result, thumb)
+        finally:
+            ACTIVE.finish(eid)
+
+    # Shielded task: leaving the page (or the server cancelling the request)
+    # does not lose the run — it still records, and the live view follows it.
+    task = asyncio.create_task(_run_tracked())
+    task.add_done_callback(consume_task_error)
     try:
-        client = getattr(request.app.state, "llm_client", None)
-        result = await run_pipeline(
-            brief_data=brief_data, image=content,
-            filename=image.filename or "upload",
-            content_type=mime,
-            question_ids=qids, client=client, persona_count=persona_count,
-        )
+        result, thumb_uri, recorded = await asyncio.shield(task)
     except Exception:
         # ponytail: safe error page, never raw tracebacks outward.
         return tpl.TemplateResponse(request, "results.html",
                                     {"error": "Evaluation failed. Check inputs and retry.",
                                      "result": None, "ready": _readiness(request)[0],
                                      "nav": "evaluate", "form_values": keep}, status_code=502)
-
     ctx = {
         "error": None, "ready": _readiness(request)[0], "nav": "evaluate",
-        **_results_ctx(result, qids, _thumbnail_uri(content, mime), persona_count),
+        **_results_ctx(result, qids, thumb_uri, persona_count,
+                       pdf_available=recorded is not None),
     }
-    runs_store.record(result, ctx["thumb_uri"])
     return tpl.TemplateResponse(request, "results.html", ctx)
 
 
@@ -296,7 +324,8 @@ def _settings_ctx(request: Request, *, saved: bool = False,
     active_id = active.id if active else ""
     rows = [{
         "id": k.id, "label": k.label or "(unnamed)", "masked": mask_key(k.key),
-        "base_url": k.base_url, "active": k.id == active_id,
+        "base_url": k.base_url, "endpoint": resolve_base_url(k.base_url),
+        "active": k.id == active_id,
         "has_secret": bool(k.key.strip()), "source": k.secret_source,
     } for k in cur.keys]
     revealed_value = ""
@@ -313,6 +342,8 @@ def _settings_ctx(request: Request, *, saved: bool = False,
         "keyring_available": keyring_available(), "keyring_enabled": cur.keyring_enabled,
         "supported_pool_models": SUPPORTED_POOL_MODELS, "vendor_names": VENDOR_NAMES,
         "selected_pool_models": selected, "pool_warning": pool_warning,
+        "provider_warnings": mismatch_warnings(cur),
+        "default_base_url": DEFAULT_BASE_URL, "default_model": DEFAULT_MODEL,
     }
 
 
@@ -366,6 +397,11 @@ def _handle_key_action(request: Request, tpl, cur: ProviderSettings, action: str
             errs["key_label"] = "That label is already used."
         if not value:
             errs["key_value"] = "API key is required."
+        elif key_looks_wrong(value):
+            errs["key_value"] = key_looks_wrong(value)
+        url_problem = base_url_error(base)
+        if url_problem:
+            errs["key_base_url"] = url_problem
         if errs:
             return tpl.TemplateResponse(request, "settings.html",
                                         _settings_ctx(request, submit_error="Fix the highlighted fields.",
@@ -390,6 +426,11 @@ def _handle_key_action(request: Request, tpl, cur: ProviderSettings, action: str
             errs["edit_label"] = "Label is required."
         elif any(k.label.strip() == label for k in cur.keys if k.id != key_id):
             errs["edit_label"] = "That label is already used."
+        if edit_value.strip() and key_looks_wrong(edit_value):
+            errs["edit_value"] = key_looks_wrong(edit_value)
+        url_problem = base_url_error(edit_base_url)
+        if url_problem:
+            errs["edit_base_url"] = url_problem
         if errs:
             return tpl.TemplateResponse(request, "settings.html",
                                         _settings_ctx(request, submit_error="Fix the highlighted fields.",
@@ -481,7 +522,8 @@ async def save_settings_page(
                                                       values=values, selected=selected,
                                                       pool_warning=pool_warning),
                                         status_code=422)
-        ok, msg = probe_connection(active.key, active.base_url, 10.0)
+        ok, msg = probe_connection(active.key, active.base_url, 10.0,
+                                   cur.effective_model())
         return tpl.TemplateResponse(request, "settings.html",
                                     _settings_ctx(request, probe_result=(ok, msg), values=values,
                                                   selected=selected, pool_warning=pool_warning))
@@ -504,6 +546,7 @@ async def runs_page(request: Request):
         "ready": ready, "ready_missing": missing, "nav": "runs",
         "rows": rows, "db_error": db_error, "q_labels": QUESTION_LABELS,
         "status_labels": {k: v[0] for k, v in STATUS_LABELS.items()},
+        "pdf_available": engine_available(), "active": ACTIVE.current(),
     })
 
 
@@ -511,6 +554,9 @@ async def runs_page(request: Request):
 async def run_detail_page(request: Request, evaluation_id: str):
     tpl = _templates(request)
     ready, missing = _readiness(request)
+    active = ACTIVE.current()
+    if active is not None and active.evaluation_id == evaluation_id:
+        return RedirectResponse(url=f"/runs/{evaluation_id}/live", status_code=303)
     base = {"ready": ready, "ready_missing": missing, "nav": "runs"}
     try:
         row = runs_store.get_run(evaluation_id)
@@ -520,5 +566,70 @@ async def run_detail_page(request: Request, evaluation_id: str):
                                     {**base, "error": "Run not found or stored in an older format.",
                                      "result": None}, status_code=404)
     ctx = {**base, "error": None,
-           **_results_ctx(result, row["question_ids"], row["thumb_uri"])}
+           **_results_ctx(result, row["question_ids"], row["thumb_uri"],
+                          pdf_available=engine_available())}
     return tpl.TemplateResponse(request, "results.html", ctx)
+
+
+@router.get("/runs/{evaluation_id}/live", response_class=HTMLResponse)
+async def run_live_page(request: Request, evaluation_id: str):
+    """Live view for the one in-flight run; finished runs go to the report."""
+    tpl = _templates(request)
+    ready, missing = _readiness(request)
+    active = ACTIVE.current()
+    if active is not None and active.evaluation_id == evaluation_id:
+        return tpl.TemplateResponse(request, "live.html", {
+            "ready": ready, "ready_missing": missing, "nav": "evaluate",
+            "evaluation_id": evaluation_id, "status": active.status(),
+            "busy": request.query_params.get("busy") == "1",
+            "kind_label": KIND_LABELS.get(active.kind, "Image ad"),
+        })
+    try:
+        runs_store.get_run(evaluation_id)
+    except RunRecordError:
+        return tpl.TemplateResponse(request, "results.html", {
+            "error_title": "Run unavailable",
+            "error": "This run was interrupted, expired, or was never stored. "
+                     "Start a new evaluation from the Evaluate page.",
+            "result": None, "ready": ready, "nav": "evaluate"}, status_code=404)
+    return RedirectResponse(url=f"/runs/{evaluation_id}", status_code=303)
+
+
+@router.get("/runs/{evaluation_id}/status")
+async def run_status(evaluation_id: str):
+    """JSON the live page polls. Reads the registry first, then the run store."""
+    active = ACTIVE.current()
+    if active is not None and active.evaluation_id == evaluation_id:
+        return active.status()
+    try:
+        runs_store.get_run(evaluation_id)
+    except RunRecordError:
+        return {"state": "unknown", "evaluation_id": evaluation_id,
+                "stage_label": "Interrupted or expired", "percent": 0,
+                "redirect_url": ""}
+    return {"state": "done", "evaluation_id": evaluation_id,
+            "stage_label": "Done", "percent": 100,
+            "redirect_url": f"/runs/{evaluation_id}"}
+
+
+@router.get("/runs/{evaluation_id}/report.pdf")
+async def run_report_pdf(request: Request, evaluation_id: str):
+    """Downloadable PDF of a stored run, rendered from the same view as the page."""
+    tpl = _templates(request)
+    if not engine_available():
+        return Response("PDF export is unavailable: WeasyPrint is not installed.",
+                        status_code=503, media_type="text/plain")
+    try:
+        row = runs_store.get_run(evaluation_id)
+        result = EvaluationResult.model_validate(row["result"])
+    except (RunRecordError, ValidationError):
+        return Response("Run not found.", status_code=404, media_type="text/plain")
+    ctx = _results_ctx(result, row["question_ids"], row["thumb_uri"], pdf_available=True)
+    ctx["for_pdf"] = True
+    ctx["app_css"] = _app_css()
+    ctx["logo_uri"] = _asset_data_uri("logo.svg")
+    html = tpl.env.get_template("report_pdf.html").render(**ctx)
+    pdf = render_pdf(html)  # no base URL: assets are inlined, Host cannot steer fetches
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="adtestpro-{evaluation_id}.pdf"'})

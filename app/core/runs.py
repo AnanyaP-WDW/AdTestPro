@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from app.core.models import EvaluationResult
+from app.core.paths import REPO_ROOT, custom_data_dir, data_dir
 
 logger = logging.getLogger("adtestpro.runs")
 
@@ -27,7 +29,12 @@ class RunRecordError(ValueError):
 
 
 def default_path() -> Path:
-    return Path(__file__).resolve().parents[2] / "data" / DB_FILENAME
+    return data_dir() / DB_FILENAME
+
+
+def _legacy_path() -> Path:
+    """Pre-data-dir location (repo/data); read once so history isn't lost."""
+    return REPO_ROOT / "data" / DB_FILENAME
 
 
 _SCHEMA = """
@@ -78,9 +85,20 @@ def summarize_result(result: EvaluationResult) -> str:
 
 def connect(path: Optional[Path] = None) -> sqlite3.Connection:
     """Short-lived connection per operation (thread-safe under TestClient + uvicorn)."""
-    path = Path(path) if path else default_path()
+    if path:
+        path = Path(path)
+    else:
+        path = default_path()
+        if not path.exists() and not custom_data_dir():
+            legacy = _legacy_path()
+            if legacy.exists():
+                path = legacy  # migrate on next write
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path)
+    try:
+        os.chmod(path, 0o600)  # briefs and personas are private to this user
+    except OSError:
+        pass
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
     conn.executescript(_SCHEMA)

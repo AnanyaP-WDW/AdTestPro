@@ -1,5 +1,7 @@
 venv/
-.env
+.env*
+!.env.example
+!.env.sample
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
@@ -104,7 +106,6 @@ celerybeat.pid
 *.sage.py
 
 # Environments
-.env
 .venv
 env/
 venv/
@@ -140,7 +141,13 @@ PLAN.md
 start.md
 agent-flow.md
 
-# AdTestPro runtime data (never commit): Settings UI file (may hold an API key)
-# and the run-records database.
+# OpenCode team contracts, evidence, and isolated worktrees
+/.adtestpro-team/
+
+# AdTestPro runtime data (never commit): Settings UI file (may hold an API key),
+# remembered form inputs, and the run-records database.
 settings.local.json
+preferences.json
+adtestpro.db
+adtestpro.db-*
 data/

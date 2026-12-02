@@ -123,12 +123,14 @@ def test_apply_pushes_env_and_resets_client(monkeypatch):
     llm._sem = None
 
 
-def test_apply_clears_stale_key_and_base_url(monkeypatch):
+def test_apply_clears_stale_key_and_resets_base_url(monkeypatch):
+    from app.core.settings import DEFAULT_BASE_URL
+
     monkeypatch.setenv("OPENAI_API_KEY", "stale-key")
     monkeypatch.setenv("ADTESTPRO_BASE_URL", "https://stale")
     apply_settings(ProviderSettings())
-    assert os.getenv("OPENAI_API_KEY") is None
-    assert os.getenv("ADTESTPRO_BASE_URL") is None
+    assert os.getenv("OPENAI_API_KEY") is None  # no key -> cleared
+    assert os.getenv("ADTESTPRO_BASE_URL") == DEFAULT_BASE_URL  # blank -> OpenRouter
 
 
 def test_apply_leaves_unset_fields_on_env(monkeypatch):
@@ -151,26 +153,142 @@ def test_apply_flows_into_real_consumers(monkeypatch):
     assert llm._timeout_s() == 45.0
 
 
-def test_probe_success_rejection_and_unreachable(monkeypatch):
+def test_probe_sends_an_authenticated_chat_call(monkeypatch):
     import httpx
-    from app.core.settings import probe_connection
+    from app.core.settings import DEFAULT_BASE_URL, probe_connection
+
+    seen: dict = {}
 
     class _R:
-        def __init__(self, code):
+        def __init__(self, code, body=None):
             self.status_code = code
+            self._body = body or {}
 
-    monkeypatch.setattr(httpx, "get", lambda *a, **k: _R(200))
-    assert probe_connection("k", "") == (True, "connected")
-    monkeypatch.setattr(httpx, "get", lambda *a, **k: _R(401))
-    ok, msg = probe_connection("bad", "")
-    assert not ok and "401" in msg
+        def json(self):
+            return self._body
+
+    def _post(url, **k):
+        seen.update(url=url, json=k.get("json"), headers=k.get("headers"))
+        return _R(200)
+
+    monkeypatch.setattr(httpx, "post", _post)
+    ok, msg = probe_connection("sk-or-v1-test", "", model="openai/gpt-4o-mini")
+    assert ok and "openai/gpt-4o-mini" in msg and DEFAULT_BASE_URL in msg
+    # /models is public on some providers; the probe must make a real call.
+    assert seen["url"] == f"{DEFAULT_BASE_URL}/chat/completions"
+    assert seen["json"]["model"] == "openai/gpt-4o-mini"
+    assert seen["json"]["max_tokens"] == 8
+    assert seen["headers"]["Authorization"] == "Bearer sk-or-v1-test"
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _R(401))
+    ok, msg = probe_connection("bad", "https://api.openai.com/v1", model="gpt-4o-mini")
+    assert not ok and "401" in msg and "api.openai.com" in msg
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _R(404))
+    ok, msg = probe_connection("k", "https://example.test/v1", model="m")
+    assert not ok and "404" in msg
+
+    # Provider text may echo request data: the key must never appear in the message.
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: _R(
+        429, {"error": {"message": "rate limited for sk-or-v1-secret"}}))
+    ok, msg = probe_connection("sk-or-v1-secret", "")
+    assert not ok and "429" in msg and "rate limited" in msg
+    assert "sk-or-v1-secret" not in msg
 
     def _boom(*a, **k):
         raise httpx.ConnectError("down")
 
-    monkeypatch.setattr(httpx, "get", _boom)
+    monkeypatch.setattr(httpx, "post", _boom)
     ok, msg = probe_connection("k", "")
     assert not ok and "unreachable" in msg
+
+
+def test_key_paste_mistakes_are_caught():
+    from app.core.settings import key_looks_wrong
+
+    assert "password hash" in key_looks_wrong("$2b$12$abcdefghijklmnopqrstuv")
+    assert "spaces" in key_looks_wrong("sk-or-v1-abc def")
+    assert key_looks_wrong("sk-or-v1-abc123") is None
+    assert key_looks_wrong("") is None
+
+
+def test_resolve_base_url_defaults_to_openrouter():
+    from app.core.settings import DEFAULT_BASE_URL, resolve_base_url
+
+    assert resolve_base_url("") == DEFAULT_BASE_URL
+    assert resolve_base_url(None) == DEFAULT_BASE_URL
+    assert resolve_base_url("  ") == DEFAULT_BASE_URL
+    assert resolve_base_url("https://openrouter.ai/api/v1/") == DEFAULT_BASE_URL
+    assert resolve_base_url(" https://api.openai.com/v1 ") == "https://api.openai.com/v1"
+
+
+def test_apply_sets_openrouter_base_url_when_key_blank(monkeypatch):
+    from app.core.settings import DEFAULT_BASE_URL, resolve_base_url
+
+    monkeypatch.delenv("ADTESTPRO_BASE_URL", raising=False)
+    apply_settings(ProviderSettings(keys=[_key(key="sk-or-v1-abc")], active_key_id="k1"))
+    assert os.getenv("ADTESTPRO_BASE_URL") == DEFAULT_BASE_URL
+    assert resolve_base_url(os.getenv("ADTESTPRO_BASE_URL", "")) == DEFAULT_BASE_URL
+
+
+def test_effective_model_defaults_to_openrouter_model(monkeypatch):
+    from app.core.settings import DEFAULT_MODEL
+
+    monkeypatch.delenv("ADTESTPRO_MODEL", raising=False)
+    assert ProviderSettings().effective_model() == DEFAULT_MODEL
+
+
+def test_load_settings_reads_legacy_location(tmp_path, monkeypatch):
+    from app.core import settings as s
+
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps(
+        {"keys": [{"id": "k1", "label": "L", "key": "secret"}]}), encoding="utf-8")
+    monkeypatch.setattr(s, "default_path", lambda: tmp_path / "new.json")
+    monkeypatch.setattr(s, "_legacy_path", lambda: legacy)
+    assert s.load_settings().effective_api_key() == "secret"
+
+
+def test_keyring_kill_switch_and_timeout(monkeypatch):
+    from app.core import settings as s
+
+    # kill-switch: no keychain access at all
+    monkeypatch.setenv("ADTESTPRO_DISABLE_KEYRING", "1")
+    assert s.keyring_available() is False
+    assert s.keyring_get("anything") is None
+
+    # a slow/hanging keychain call must return instead of blocking startup
+    monkeypatch.delenv("ADTESTPRO_DISABLE_KEYRING", raising=False)
+    import time
+    import keyring
+    monkeypatch.setattr(keyring, "get_password", lambda *a, **k: time.sleep(5) or "late")
+    monkeypatch.setattr(s, "KEYRING_TIMEOUT_S", 0.2)
+    started = time.perf_counter()
+    assert s.keyring_get("k") is None
+    assert time.perf_counter() - started < 2.0
+
+
+def test_mismatch_warnings(monkeypatch):
+    from app.core.settings import mismatch_warnings
+
+    monkeypatch.delenv("ADTESTPRO_MODEL", raising=False)
+    # OpenRouter key pointed at OpenAI
+    w = mismatch_warnings(ProviderSettings(
+        keys=[_key(key="sk-or-v1-abc", base_url="https://api.openai.com/v1")], active_key_id="k1"))
+    assert any("OpenRouter key" in m for m in w)
+    # OpenRouter endpoint but a bare OpenAI model id
+    w = mismatch_warnings(ProviderSettings(
+        keys=[_key(key="k", base_url="")], active_key_id="k1", model="gpt-4o-mini-2024-07-18"))
+    assert any("vendor/model" in m for m in w)
+    # OpenAI endpoint but a vendor-prefixed model id
+    w = mismatch_warnings(ProviderSettings(
+        keys=[_key(key="sk-openai", base_url="https://api.openai.com/v1")],
+        active_key_id="k1", model="openai/gpt-4o-mini"))
+    assert any("vendor prefix" in m for m in w)
+    # Matching OpenRouter config: no warnings
+    assert mismatch_warnings(ProviderSettings(
+        keys=[_key(key="sk-or-v1-abc", base_url="")], active_key_id="k1",
+        model="openai/gpt-4o-mini")) == []
 
 
 # ---------------- OS keychain storage (keyring) ----------------
@@ -250,3 +368,35 @@ def test_secret_source_never_breaks_equality():
     assert ApiKey(id="a", label="A", key="x") == ApiKey(
         id="a", label="A", key="x", secret_source="keyring")
 
+
+
+def test_keyring_is_disabled_on_headless_linux(monkeypatch):
+    """No session bus -> never import SecretService (it can SIGILL in slim images)."""
+    from app.core import settings as s
+
+    monkeypatch.delenv("ADTESTPRO_DISABLE_KEYRING", raising=False)
+    monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(s.sys, "platform", "linux")
+    assert s._keyring_disabled() is True
+    assert s.keyring_available() is False
+    assert s.keyring_get("anything") is None
+
+    # A real session bus keeps the keychain option on a Linux desktop.
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    assert s._keyring_disabled() is False
+
+
+def test_custom_data_dir_ignores_legacy_settings(tmp_path, monkeypatch):
+    """A container volume must not inherit the host's bind-mounted settings file."""
+    from app.core import settings as s
+
+    legacy = tmp_path / "legacy-settings.json"
+    legacy.write_text(json.dumps({"api_key": "host-only", "base_url": "https://host"}))
+    monkeypatch.setattr(s, "_legacy_path", lambda: legacy)
+
+    monkeypatch.delenv("ADTESTPRO_DATA_DIR", raising=False)
+    assert s.load_settings().effective_api_key() == "host-only"  # local migration
+
+    monkeypatch.setenv("ADTESTPRO_DATA_DIR", str(tmp_path / "volume"))
+    assert s.load_settings().keys == []

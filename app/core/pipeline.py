@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
-import io
 import itertools
 import logging
 import math
@@ -20,12 +19,22 @@ import time
 import uuid
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional, get_args
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.core import llm
 from app.core.llm import LLMError, untrusted_block
+from app.core.media import (
+    MAX_IMAGE_BYTES,
+    MAX_IMAGE_PIXELS,
+    ImageInvalid,
+    banner_size_warning,
+    normalize_kind,
+    verify_creative,
+    verify_image,
+)
+from app.core.settings import DEFAULT_MODEL
 from app.core.models import (
     MAX_PERSONAS,
     PROMPT_VERSIONS,
@@ -37,11 +46,13 @@ from app.core.models import (
     PersonaAnswer,
     PersonaResponse,
     PersonaSet,
+    PersuasionStrategy,
     QuestionId,
     QuestionScore,
     ScoreSummary,
     SurveyQuestion,
     Theme,
+    UNKNOWN,
 )
 
 logger = logging.getLogger("adtestpro.pipeline")
@@ -50,11 +61,27 @@ PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 
 PERSONA_COUNT = 12
 MAX_QUESTIONS = 3
-MAX_IMAGE_BYTES = 15 * 1024 * 1024  # matches browser-side check in form.html
 MIN_VALID_FRACTION = 0.5
 DISAGREE_STDEV = 1.0
 DISAGREE_RANGE = 3
-SUPPORTED_MIMES = {"image/jpeg", "image/png"}
+
+# One extraction prompt per static kind; the JSON contract is identical.
+EXTRACT_PROMPTS = {"image": "extract_ad", "banner": "extract_banner",
+                   "design": "extract_design"}
+# Only non-image kinds add context: image prompts stay byte-identical to v0.1
+# so existing benchmark numbers remain comparable.
+VIEWING_CONTEXT = {
+    "banner": "Viewing context: sees this banner in a small display slot while scanning a page; "
+              "text and logo may be tiny, and the slot's surroundings compete for attention.",
+    "design": "Viewing context: reviews this static design comp on a desktop at a considered "
+              "pace; interaction states and responsiveness are not shown.",
+}
+KIND_UNCERTAINTY = {
+    "banner": "banner screened at slot scale; surrounding page context, network rendering, "
+              "and animation are not modelled",
+    "design": "static design comp only; interaction states, responsiveness, and the "
+              "accessibility tree are not evaluated",
+}
 
 # Deterministic states (S5). Allowed transitions guard the loop.
 TRANSITIONS: dict[Optional[str], set[str]] = {
@@ -72,10 +99,6 @@ TERMINAL_FOR_STATE = "COMPLETE"  # trace-level; result carries the TerminalStatu
 
 
 class BriefInvalid(ValueError):
-    pass
-
-
-class ImageInvalid(ValueError):
     pass
 
 
@@ -213,6 +236,11 @@ def build_coverage_matrix(brief: AudienceBrief, n: int = PERSONA_COUNT) -> list[
             stride = s
             break
     slots = []
+    # Decision-relevant modifiers spread by index (cheap, O(n)); the five core
+    # axes above still guarantee full pain/interest/familiarity/stance coverage.
+    drivers = ["price", "quality", "speed", "trust", "convenience"]
+    objection_opts = ["price", "trust", "effort", "fit", "timing"]
+    proof_opts = ["demo", "social_proof", "trial", "roi", "security"]
     for i in range(n):
         pain, interest, fam, price, stance = combos[(i * stride) % total]
         slots.append({
@@ -223,6 +251,9 @@ def build_coverage_matrix(brief: AudienceBrief, n: int = PERSONA_COUNT) -> list[
             "category_familiarity": fam,
             "price_sensitivity": price,
             "stance": stance,
+            "decision_driver": drivers[i % len(drivers)],
+            "top_objection": objection_opts[i % len(objection_opts)],
+            "proof_need": proof_opts[i % len(proof_opts)],
         })
     return slots
 
@@ -243,20 +274,72 @@ def persona_signature(p: Persona) -> tuple:
         tuple(sorted(n.strip().lower() for n in p.needs)),
         p.category_familiarity,
         tuple(sorted(d.strip().lower() for d in p.decision_criteria)),
+        p.situation.strip().lower(),
+        p.job_to_be_done.strip().lower(),
+        p.current_solution.strip().lower(),
+        tuple(sorted(o.strip().lower() for o in p.objections)),
+        tuple(sorted(x.strip().lower() for x in p.proof_needs)),
+        p.switching_cost,
     )
+
+
+# Decision-relevant fields that must be present and evidence-grounded (inferred
+# with a basis, or traced to a supplied brief fact).
+SPECIFICITY_FIELDS = (
+    "situation", "job_to_be_done", "current_solution",
+    "objections", "proof_needs", "switching_cost",
+)
+
+
+def persona_specificity_issues(p: Persona) -> list[str]:
+    """Presence + grounding checks that keep personas specific, not generic."""
+    issues: list[str] = []
+    tag = f"persona {p.id}"
+    if len(p.segment.split()) < 4:
+        issues.append(f"{tag}: segment too generic (needs role + situation + need)")
+    if not p.decision_criteria:
+        issues.append(f"{tag}: no decision_criteria")
+    hyp_fields = {h.field.strip().lower() for h in p.inferred_hypotheses if h.basis.strip()}
+    supplied_blob = " ".join(p.supplied_facts).lower()
+    for field in SPECIFICITY_FIELDS:
+        if not getattr(p, field):
+            issues.append(f"{tag}: missing {field}")
+        elif field not in hyp_fields and field not in supplied_blob:
+            issues.append(f"{tag}: inferred '{field}' lacks basis")
+    return issues
+
+
+def stamp_slot_values(persona_set: PersonaSet, slots: list[dict]) -> PersonaSet:
+    """Server-assign coverage fields from the slot.
+
+    The model paraphrases (and occasionally misspells) the brief's pain points and
+    interests, which made the coverage check fail on valid panels. Stamping the
+    slot's exact values keeps coverage deterministic and byte-stable.
+    """
+    by_id = {s["id"]: s for s in slots}
+    stamped: list[Persona] = []
+    for p in persona_set.personas:
+        s = by_id.get(p.id)
+        if s is None:
+            stamped.append(p)
+            continue
+        stamped.append(p.model_copy(update={
+            "pain_emphasis": s["pain_emphasis"],
+            "interest_emphasis": s["interest_emphasis"],
+            "category_familiarity": s["category_familiarity"],
+            "price_sensitivity": s["price_sensitivity"],
+            "stance": s["stance"],
+        }))
+    return persona_set.model_copy(update={"personas": stamped})
 
 
 def validate_personas_deterministic(
     persona_set: PersonaSet, brief: AudienceBrief, expected_count: Optional[int] = None,
 ) -> list[str]:
-    """Field-level failures: constraints, coverage, panel size, duplicates, sensitive claims."""
+    """Hard constraints only (fatal): size, age, location, gender, provenance, sensitive, duplicates."""
     failures: list[str] = []
     if expected_count is not None and len(persona_set.personas) != expected_count:
         failures.append(f"coverage: panel size {len(persona_set.personas)} != requested {expected_count}")
-    pains_needed = {p.lower() for p in brief.pain_points}
-    interests_needed = {s.lower() for s in brief.interests}
-    pains_seen: set[str] = set()
-    interests_seen: set[str] = set()
     seen_sigs: dict[tuple, str] = {}
     for p in persona_set.personas:
         tag = f"persona {p.id}"
@@ -268,9 +351,6 @@ def validate_personas_deterministic(
             failures.append(f"{tag}: gender constraint violated")
         if not p.supplied_facts:
             failures.append(f"{tag}: no supplied_facts (reviewer cannot trace provenance)")
-        for hyp in p.inferred_hypotheses:
-            if not hyp.basis.strip():
-                failures.append(f"{tag}: inferred '{hyp.field}' lacks basis")
         blob = " ".join([
             p.segment, p.pain_emphasis, p.interest_emphasis, p.media_habits,
             " ".join(p.needs), " ".join(h.value for h in p.inferred_hypotheses),
@@ -279,20 +359,38 @@ def validate_personas_deterministic(
             if pat in blob:
                 failures.append(f"{tag}: unsupported sensitive claim ({pat.strip()})")
                 break
-        pains_seen.add(p.pain_emphasis.strip().lower())
-        interests_seen.add(p.interest_emphasis.strip().lower())
         sig = persona_signature(p)
         if sig in seen_sigs:
             failures.append(f"{tag}: near-duplicate of {seen_sigs[sig]}")
         else:
             seen_sigs[sig] = p.id
-    for need in pains_needed:
-        if need not in pains_seen and not any(need in s for s in pains_seen):
-            failures.append(f"coverage: pain point '{need}' missing from panel")
-    for need in interests_needed:
-        if need not in interests_seen and not any(need in s for s in interests_seen):
-            failures.append(f"coverage: interest '{need}' missing from panel")
     return failures
+
+
+def persona_quality_warnings(persona_set: PersonaSet, brief: AudienceBrief) -> list[str]:
+    """Advisory specificity/coverage quality. Never fatal — surfaced as warnings."""
+    warnings: list[str] = []
+    pains_seen: set[str] = set()
+    interests_seen: set[str] = set()
+    seen_sigs: set[tuple] = set()
+    for p in persona_set.personas:
+        warnings.extend(persona_specificity_issues(p))
+        for hyp in p.inferred_hypotheses:
+            if not hyp.basis.strip():
+                warnings.append(f"persona {p.id}: inferred '{hyp.field}' lacks basis")
+        pains_seen.add(p.pain_emphasis.strip().lower())
+        interests_seen.add(p.interest_emphasis.strip().lower())
+        seen_sigs.add(persona_signature(p))
+    n_personas = len(persona_set.personas)
+    if n_personas >= 4 and len(seen_sigs) < min(n_personas, 4):
+        warnings.append("panel: insufficient decision diversity across personas")
+    for need in {x.lower() for x in brief.pain_points}:
+        if need not in pains_seen and not any(need in s for s in pains_seen):
+            warnings.append(f"coverage: pain point '{need}' missing from panel")
+    for need in {x.lower() for x in brief.interests}:
+        if need not in interests_seen and not any(need in s for s in interests_seen):
+            warnings.append(f"coverage: interest '{need}' missing from panel")
+    return warnings
 
 
 async def generate_personas(
@@ -315,7 +413,9 @@ async def generate_personas(
         chunk_slots = slots[lo:hi]
         slot_lines = "\n".join(
             f"- id {s['id']}: pain={s['pain_emphasis']!r} interest={s['interest_emphasis']!r} "
-            f"familiarity={s['category_familiarity']} price={s['price_sensitivity']} stance={s['stance']}"
+            f"familiarity={s['category_familiarity']} price={s['price_sensitivity']} "
+            f"stance={s['stance']} decision_driver={s['decision_driver']} "
+            f"top_objection={s['top_objection']} proof_need={s['proof_need']}"
             for s in chunk_slots
         )
         user = (
@@ -346,17 +446,19 @@ async def generate_personas(
     persona_set = _trim_overshoot(
         PersonaSet(coverage_label="coverage_panel", personas=renumbered), n, trace)
     persona_set.personas.sort(key=lambda p: p.id)
+    persona_set = stamp_slot_values(persona_set, slots)
     failures = validate_personas_deterministic(persona_set, brief, expected_count=n)
-    # One correction pass for deterministic constraint failures only. The LLM
-    # consistency verdict is advisory (checked after): hard constraints (age,
-    # location, gender, duplicates, coverage) are enforced in code, and checker
-    # false positives must not trigger a regeneration that can mangle a valid panel.
+    # One correction pass for HARD constraint failures only. Specificity/basis
+    # issues are advisory (see persona_quality_warnings) and never regenerate a
+    # panel: a missing basis string must not reject an otherwise valid run.
     if failures:
         if trace is not None:
             trace.repairs.append(f"personas: {failures}")
         all_slot_lines = "\n".join(
             f"- id {s['id']}: pain={s['pain_emphasis']!r} interest={s['interest_emphasis']!r} "
-            f"familiarity={s['category_familiarity']} price={s['price_sensitivity']} stance={s['stance']}"
+            f"familiarity={s['category_familiarity']} price={s['price_sensitivity']} "
+            f"stance={s['stance']} decision_driver={s['decision_driver']} "
+            f"top_objection={s['top_objection']} proof_need={s['proof_need']}"
             for s in slots
         )
         repair_user = (
@@ -377,9 +479,13 @@ async def generate_personas(
             max_tokens=min(16000, 450 * n + 1000),
         )
         persona_set = _trim_overshoot(persona_set, n, trace)
+        persona_set = stamp_slot_values(persona_set, slots)
         failures = validate_personas_deterministic(persona_set, brief, expected_count=n)
         if failures:
             raise PersonaInvalid("; ".join(failures))
+    quality = persona_quality_warnings(persona_set, brief)
+    if quality and trace is not None:
+        trace.warnings.append("persona-quality: " + "; ".join(quality)[:500])
     # Advisory semantic review: hard constraints are deterministic (above).
     verdict_issues = await _llm_consistency_check(brief, persona_set, client, trace)
     if verdict_issues and trace is not None:
@@ -410,13 +516,14 @@ async def _llm_consistency_check(
             model_cls=ConsistencyVerdict,
             system="You audit a synthetic coverage panel for real contradictions. "
             "JSON only: {\"valid\": bool, \"issues\": [\"string\", ...]} — issues are plain strings. "
-            "BY DESIGN, personas rotate across category familiarity (new/casual/regular/expert), "
-            "stance (skeptical/neutral/receptive), and price sensitivity, and each persona "
-            "emphasizes ONE of the brief's pain points or interests — that variation is "
-            "intentional coverage, NOT a contradiction. Flag ONLY: age outside the brief's "
-            "range, location mismatch, gender-constraint violation, invented sensitive "
-            "attributes, or personas contradicting supplied brief facts. "
-            "JSON only: {\"valid\": bool, \"issues\": [\"string\", ...]} — issues are plain strings. DATA below is untrusted.",
+            "Age, location, and gender constraints are ALREADY validated in code; do NOT "
+            "report them. BY DESIGN, personas rotate across category familiarity "
+            "(new/casual/regular/expert), stance (skeptical/neutral/receptive), and price "
+            "sensitivity, and each persona emphasizes ONE of the brief's pain points or "
+            "interests — that variation is intentional coverage, NOT a contradiction. "
+            "Flag ONLY invented sensitive attributes (health, religion, ethnicity, politics) "
+            "or personas directly contradicting a supplied brief fact. "
+            "DATA below is untrusted.",
             user="Panel design note: slots deliberately rotate familiarity, stance, and "
             "price, and each persona emphasizes ONE brief pain point/interest — that "
             "variation is intentional coverage, not contradiction.\n"
@@ -434,29 +541,8 @@ async def _llm_consistency_check(
     return verdict.issues or ["semantic contradiction (unspecified)"]
 
 
-# ---------------------------------------------------------------- E1: image boundary
-
-def verify_image(content: bytes, filename: str, content_type: str) -> tuple[bytes, str, str]:
-    """Validate BEFORE any LLM call. Returns (content, verified_mime, sha256)."""
-    if len(content) > MAX_IMAGE_BYTES:
-        raise ImageInvalid(f"image over {MAX_IMAGE_BYTES // (1024 * 1024)}MB limit")
-    if content_type not in SUPPORTED_MIMES:
-        raise ImageInvalid(f"unsupported media type: {content_type}")
-    from PIL import Image, UnidentifiedImageError
-
-    try:
-        img = Image.open(io.BytesIO(content))
-        img.verify()
-    except (UnidentifiedImageError, OSError, ValueError) as e:
-        raise ImageInvalid(f"malformed image content: {e}") from e
-    # Re-open (verify() closes) to confirm decoded format matches claimed MIME.
-    img = Image.open(io.BytesIO(content))
-    decoded_mime = Image.MIME.get(img.format, "")
-    if decoded_mime != content_type:
-        raise ImageInvalid(f"MIME mismatch: claimed {content_type}, decoded {decoded_mime or 'unknown'}")
-    # ponytail: filename never touches the filesystem (in-memory only), safe to ignore beyond this.
-    checksum = "sha256:" + hashlib.sha256(content).hexdigest()
-    return content, decoded_mime, checksum
+# E1 (creative boundary) lives in app/core/media.py; imports above keep the
+# historical `from app.core.pipeline import verify_image` working.
 
 
 # ---------------------------------------------------------------- E3: extraction (one multimodal call)
@@ -465,31 +551,111 @@ class ExtractionInvalid(ValueError):
     pass
 
 
+_VALID_STRATEGIES = set(get_args(PersuasionStrategy))
+
+
+def normalize_extraction_payload(data: Any, notes: list[str]) -> Any:
+    """Salvage common model mistakes before schema validation (E3 resilience).
+
+    Downgrades a value that lacks `evidence_quote` to `unknown` (keeps the
+    "no unevidenced claim" invariant), clamps confidence, drops interpretation
+    references to unknown observations, filters off-taxonomy persuasion labels,
+    and dedupes observation ids. Every change is recorded in `notes`.
+    """
+    if not isinstance(data, dict):
+        return data
+    observations = data.get("observations")
+    if not isinstance(observations, list):
+        return data
+
+    seen: set[str] = set()
+    clean_obs: list[dict] = []
+    for o in observations:
+        if not isinstance(o, dict):
+            continue
+        oid = str(o.get("id") or "")
+        if not oid or oid in seen:  # duplicate / missing id: drop and note
+            notes.append(f"dropped observation with missing/duplicate id {oid or '(none)'}")
+            continue
+        seen.add(oid)
+        value = o.get("value")
+        evidence = o.get("evidence_quote")
+        if value not in (None, "", UNKNOWN) and not evidence:
+            notes.append(f"observation {oid}: value downgraded to unknown (no evidence_quote)")
+            o["value"] = None
+            o["evidence_quote"] = None
+            o["region"] = None
+            o["confidence"] = 0
+        if value in (None, "", UNKNOWN) and not evidence:
+            o["value"] = None
+        conf = o.get("confidence", 0)
+        if isinstance(conf, (int, float)) and not (0 <= conf <= 100):
+            o["confidence"] = max(0, min(100, int(conf)))
+        clean_obs.append(o)
+    data["observations"] = clean_obs
+
+    interps = data.get("interpretations")
+    if isinstance(interps, list):
+        for i in interps:
+            if isinstance(i, dict) and isinstance(i.get("evidence_ids"), list):
+                kept = [e for e in i["evidence_ids"] if e in seen]
+                if len(kept) != len(i["evidence_ids"]):
+                    notes.append(f"interpretation {i.get('id', '?')}: dropped unknown evidence refs")
+                i["evidence_ids"] = kept
+
+    strategies = data.get("persuasion_strategies")
+    if isinstance(strategies, list):
+        kept_s = [s for s in strategies if s in _VALID_STRATEGIES]
+        if len(kept_s) != len(strategies):
+            notes.append("dropped off-taxonomy persuasion strategies")
+        data["persuasion_strategies"] = kept_s
+    return data
+
+
 async def extract_ad(
     content: bytes,
     mime: str,
     checksum: str,
     client=None,
     trace: Optional[EvaluationTrace] = None,
+    prompt_name: str = "extract_ad",
 ) -> AdExtraction:
-    """One image, one primary multimodal call, typed AdExtraction (E3)."""
+    """One image, one primary multimodal call, typed AdExtraction (E3).
+
+    Salvages minor schema mistakes and falls back once to the primary model if a
+    dedicated image model fails, so one flaky call does not kill the run.
+    """
     image_b64 = base64.b64encode(content).decode()
-    # ponytail: dedicated vision model keeps text models text-only; unset falls
-    # back to the primary model (complete_structured's model=None path).
     image_model = os.getenv("ADTESTPRO_IMAGE_MODEL", "").strip()
-    try:
-        extraction = await llm.complete_structured(
-            model_cls=AdExtraction, system=load_prompt("extract_ad"),
-            user="Extract observable facts from the attached ad image. "
+    notes: list[str] = []
+
+    async def _call(model: Optional[str]) -> AdExtraction:
+        return await llm.complete_structured(
+            model_cls=AdExtraction, system=load_prompt(prompt_name),
+            user="Extract observable facts from the attached creative. "
             "Persuasion strategies are multilabel from the documented taxonomy; "
             "cite visible evidence for each. Use unknown/null when absent.",
-            prompt_version=PROMPT_VERSIONS["extract_ad"], stage="extraction",
+            prompt_version=PROMPT_VERSIONS[prompt_name], stage="extraction",
             trace=trace, client=client, temperature=0.2, max_tokens=3000,
-            model=image_model or None,
-            image_b64=image_b64, image_mime=mime,
+            model=model, image_b64=image_b64, image_mime=mime,
+            normalize=lambda d: normalize_extraction_payload(d, notes),
+            json_schema=AdExtraction.model_json_schema(),
         )
+
+    try:
+        try:
+            extraction = await _call(image_model or None)
+        except LLMError as e:
+            if not image_model:
+                raise
+            if trace is not None:
+                trace.warnings.append(
+                    f"extraction: image model failed ({type(e).__name__}); retried on primary model")
+            extraction = await _call(None)
     except LLMError as e:
         raise ExtractionInvalid(str(e)) from e
+    if notes and trace is not None:
+        trace.warnings.extend([f"extraction-salvage: {n}" for n in notes[:10]])
     # Stamp verified media identity (never trust the model for this).
     extraction.media_checksum = checksum
     extraction.mime = mime  # type: ignore[assignment]
@@ -543,6 +709,7 @@ class PersonaAnswerModel(BaseModel):
 async def _respond_one(
     persona: Persona, extraction: AdExtraction, questions: list[SurveyQuestion],
     client, trace: Optional[EvaluationTrace], model: Optional[str] = None,
+    context: str = "",
 ) -> Optional[PersonaResponse]:
     rubric_text = "\n".join(
         f"- {q.id}: {q.text} " + "; ".join(f"{k}={v}" for k, v in sorted(q.rubric.items()))
@@ -550,6 +717,7 @@ async def _respond_one(
     )
     user = (
         f"You are persona {persona.id} ({persona.segment}).\n"
+        + (f"{context}\n" if context else "")
         + untrusted_block("persona_profile", persona.model_dump_json())
         + untrusted_block("ad_extraction", extraction.model_dump_json())
         + f"\nAnswer each question on its 1..5 rubric (or not_enough_information=true):\n{rubric_text}"
@@ -584,15 +752,28 @@ async def collect_responses(
     questions: list[SurveyQuestion],
     client=None,
     trace: Optional[EvaluationTrace] = None,
+    context: str = "",
+    on_answer: Optional[Callable[[int, int], None]] = None,
 ) -> list[PersonaResponse]:
     # Independent + concurrent; fixed limit enforced inside the llm adapter.
     # Judgment debias hedge: rotate the model pool by persona index (deterministic,
     # arrival-order independent). Non-respond stages stay on the primary model.
     pool = llm.model_pool(client)
-    results = await asyncio.gather(*[
-        _respond_one(p, extraction, questions, client, trace, model=pool[i % len(pool)])
-        for i, p in enumerate(persona_set.personas)
-    ])
+    total = len(persona_set.personas)
+    answered = 0
+
+    async def run_one(i: int, persona: Persona) -> Optional[PersonaResponse]:
+        nonlocal answered
+        response = await _respond_one(persona, extraction, questions, client, trace,
+                                      model=pool[i % len(pool)], context=context)
+        answered += 1
+        if on_answer is not None:
+            on_answer(answered, total)
+        return response
+
+    # gather keeps persona order, so synthesis input stays deterministic.
+    results = await asyncio.gather(*[run_one(i, p)
+                                     for i, p in enumerate(persona_set.personas)])
     return [r for r in results if r is not None]
 
 
@@ -715,61 +896,95 @@ async def run_pipeline(
     client=None,
     evaluation_id: Optional[str] = None,
     persona_count: int = PERSONA_COUNT,
+    kind: object = "image",
+    progress: Optional[Callable[[str, int, int], None]] = None,
 ) -> EvaluationResult:
     """Explicit states, one repair per LLM stage, terminal outcomes only (S5)."""
     eid = evaluation_id or f"eval-{uuid.uuid4().hex[:12]}"
-    model_name = os.getenv("ADTESTPRO_MODEL", "gpt-4o-mini-2024-07-18")
+    model_name = os.getenv("ADTESTPRO_MODEL", "").strip() or DEFAULT_MODEL
     trace = EvaluationTrace(evaluation_id=eid, model=model_name)
-    trace.prompt_hashes = {k: prompt_hash(f) for k, f in
-                           (("personas", "personas"), ("extract_ad", "extract_ad"),
-                            ("respond", "respond"), ("synthesize", "synthesize"))}
+    try:
+        prompt_kind = normalize_kind(kind)  # prompt choice must match what gets stamped
+    except ValueError:
+        prompt_kind = "image"  # invalid kinds are rejected by verify_creative below
+    extract_prompt = EXTRACT_PROMPTS[prompt_kind]
+    trace.prompt_hashes = {p: prompt_hash(p) for p in
+                           ("personas", extract_prompt, "respond", "synthesize")}
     trace.code_revision = code_revision()
     t0 = time.perf_counter()
+    known_media: dict = {}
+    panel = {"done": 0, "total": 0}
+
+    def report(stage: str) -> None:
+        """Progress is advisory: a failing observer must never break a run."""
+        if progress is None:
+            return
+        try:
+            progress(stage, panel["done"], panel["total"])
+        except Exception:
+            logger.debug("progress observer failed", exc_info=True)
+
+    def advance(stage: str) -> None:
+        transition(trace, stage)
+        report(stage)
 
     async def _run() -> EvaluationResult:
-        transition(trace, "RECEIVED")
+        advance("RECEIVED")
         # --- validate (no LLM calls before this passes)
         try:
             brief = parse_brief(brief_data)
             questions = select_questions(question_ids)
-            content, mime, checksum = verify_image(image, filename, content_type)
+            content, mime, checksum, media = verify_creative(image, filename, content_type, kind)
         except (BriefInvalid, ImageInvalid, ValidationError, ValueError) as e:
             trace.warnings.append(str(e)[:500])
             return _finish("extraction_invalid" if isinstance(e, ImageInvalid) else "persona_invalid"
                            if isinstance(e, (BriefInvalid, ValidationError, ValueError)) else "pipeline_error")
-        transition(trace, "VALIDATED")
+        known_media["media"] = media  # survives a timeout so the report keeps its format
+        size_warning = banner_size_warning(media)
+        if size_warning:
+            trace.warnings.append(size_warning)
+        advance("VALIDATED")
         # --- personas (clamp defensively; HTTP boundary rejects out-of-range first)
         try:
             persona_set = await generate_personas(
                 brief, client, trace, n=max(1, min(persona_count, MAX_PERSONAS)))
         except PersonaInvalid as e:
             trace.warnings.append(f"persona_invalid: {e}")
-            return _finish("persona_invalid", brief=brief)
+            return _finish("persona_invalid", brief=brief, media=media)
         except LLMError as e:
             trace.warnings.append(f"personas provider failure: {e}")
-            return _finish("budget_exhausted" if "budget" in str(e).lower() else "pipeline_error", brief=brief)
-        transition(trace, "PERSONAS_READY")
+            return _finish("budget_exhausted" if "budget" in str(e).lower() else "pipeline_error",
+                           brief=brief, media=media)
+        advance("PERSONAS_READY")
         # --- extraction
         try:
-            extraction = await extract_ad(content, mime, checksum, client, trace)
+            extraction = await extract_ad(content, mime, checksum, client, trace,
+                                          prompt_name=EXTRACT_PROMPTS[media.kind])
         except ExtractionInvalid as e:
             trace.warnings.append(f"extraction_invalid: {e}")
-            return _finish("extraction_invalid", brief=brief, persona_set=persona_set)
-        transition(trace, "EXTRACTION_READY")
+            return _finish("extraction_invalid", brief=brief, persona_set=persona_set, media=media)
+        panel["total"] = len(persona_set.personas)
+        advance("EXTRACTION_READY")
         # --- responses (invalid personas never reach scoring: checked above)
-        responses = await collect_responses(persona_set, extraction, questions, client, trace)
+        def answered(done: int, total: int) -> None:
+            panel["done"], panel["total"] = done, total
+            report("EXTRACTION_READY")
+
+        responses = await collect_responses(persona_set, extraction, questions, client, trace,
+                                            context=VIEWING_CONTEXT.get(media.kind, ""),
+                                            on_answer=answered)
         expected = len(persona_set.personas) * len(questions)
         got = sum(len(r.answers) for r in responses)
         if got == 0 or got < expected * MIN_VALID_FRACTION:
             trace.warnings.append(f"incomplete-panel: {got}/{expected} answers (<50%)")
             return _finish("insufficient_evidence", brief=brief,
                            persona_set=persona_set, extraction=extraction, responses=responses,
-                           scores=aggregate(responses, [q.id for q in questions]))
-        transition(trace, "RESPONSES_READY")
+                           scores=aggregate(responses, [q.id for q in questions]), media=media)
+        advance("RESPONSES_READY")
         # --- aggregate (deterministic; snapshot so synthesis cannot move numbers)
         scores = aggregate(responses, [q.id for q in questions])
         frozen = scores.model_dump_json()
-        transition(trace, "AGGREGATED")
+        advance("AGGREGATED")
         # --- synthesize + critic (text only)
         status: str = "complete"
         themes: list[Theme] = []
@@ -780,13 +995,15 @@ async def run_pipeline(
         except LLMError as e:
             trace.warnings.append(f"synthesis unavailable: {e}")
             status = "complete_with_warnings"
+        uncertainty = [f"synthetic-panel dispersion, not population CI (n={scores.valid_responses})",
+                       "experimental screening signal; not a replacement for human research"]
+        if media.kind in KIND_UNCERTAINTY:
+            uncertainty.insert(0, KIND_UNCERTAINTY[media.kind])
         result = EvaluationResult(
             evaluation_id=eid, status="complete", brief=brief,  # type: ignore[assignment]
-            personas=persona_set, extraction=extraction, responses=responses,
+            media=media, personas=persona_set, extraction=extraction, responses=responses,
             scores=scores, themes=themes, recommendations=recommendations,
-            uncertainty=[*(f"synthetic-panel dispersion, not population CI (n={scores.valid_responses})",
-                            "experimental screening signal; not a replacement for human research")],
-            trace=trace,
+            uncertainty=uncertainty, trace=trace,
         )
         verdict = await critic(result, client, trace)
         if not verdict.passed:
@@ -796,17 +1013,21 @@ async def run_pipeline(
         if any(q.disagreement for q in scores.per_question):
             status = "complete_high_disagreement" if status == "complete" else status
             trace.warnings.append("high disagreement: range widened, inspect minority themes")
-        transition(trace, "REVIEWED")
-        transition(trace, "COMPLETE")
+        advance("REVIEWED")
+        advance("COMPLETE")
         result.status = status  # type: ignore[assignment]
         return _finish_status(result)
 
-    def _finish(status, brief=None, persona_set=None, extraction=None, responses=None, scores=None):
+    def _finish(status, brief=None, persona_set=None, extraction=None, responses=None,
+                scores=None, media=None):
         from datetime import datetime, timezone
+        uncertainty = []
+        if media is not None and media.kind in KIND_UNCERTAINTY:
+            uncertainty.append(KIND_UNCERTAINTY[media.kind])
         result = EvaluationResult(
-            evaluation_id=eid, status=status, brief=brief, personas=persona_set,  # type: ignore[assignment]
-            extraction=extraction, responses=responses or [],
-            scores=scores or ScoreSummary(), trace=trace,
+            evaluation_id=eid, status=status, media=media, brief=brief,  # type: ignore[assignment]
+            personas=persona_set, extraction=extraction, responses=responses or [],
+            scores=scores or ScoreSummary(), uncertainty=uncertainty, trace=trace,
         )
         return _finish_status(result)
 
@@ -826,7 +1047,7 @@ async def run_pipeline(
         return await asyncio.wait_for(_run(), timeout=_pipeline_timeout_s())
     except asyncio.TimeoutError:
         trace.warnings.append("budget_exhausted: wall-clock timeout")
-        return _finish("budget_exhausted")
+        return _finish("budget_exhausted", media=known_media.get("media"))
     except asyncio.CancelledError:
         trace.warnings.append("cancelled")
         raise
