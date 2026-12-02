@@ -1,15 +1,21 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-    <img src="assets/banner-light.svg" alt="AdTestPro — grupos de discusión sintéticos para creatividades publicitarias" width="100%">
+    <img src="assets/banner-light.svg" alt="AdTestPro — grupos de enfoque sintéticos para creatividades publicitarias" width="100%">
   </picture>
 </p>
 
 <h1 align="center">AdTestPro</h1>
 
 <p align="center">
-  Crea bucles de retroalimentación más rápidos para la investigación de usuarios de anuncios.
-  Prueba anuncios, banners y creatividades con audiencias sintéticas antes de comprometerte con costosos paneles humanos.
+  <strong>Grupos de enfoque sintéticos para creatividades publicitarias: una señal de
+  selección rápida y honesta antes de encargar investigación con personas.</strong>
+</p>
+
+<p align="center">
+  Prueba anuncios, banners y creatividades con un panel de cobertura de personas de IA,
+  obtén puntuaciones vinculadas a evidencia con rúbricas estables y lee un informe listo
+  para decidir. Autoalojado y con tus propias claves de proveedor.
 </p>
 
 <p align="center">
@@ -21,19 +27,9 @@
 </p>
 
 <p align="center">
-  <strong>Prueba cualquier creatividad con una audiencia sintética en minutos, no en semanas,
-  y por céntimos, no por miles.</strong>
-</p>
-
-<p align="center">
-  ⭐ Si esta herramienta te ha servido, <a href="https://github.com/AnanyaP-WDW/AdTestPro/stargazers">deja una estrella</a> para que otras personas la encuentren.
-</p>
-
-<p align="center">
-  📄 <strong>Mira ejemplos reales:</strong>
-  <a href="examples/instantly-automated-outreach.pdf">Instantly — captación automatizada</a> ·
-  <a href="examples/ai-remodelling-estimates.pdf">Presupuestos de reforma con IA</a>
-  <br>(paneles de 25 personas, informes completos en PDF)
+  <a href="#see-it-in-action"><strong>Verlo en acción</strong></a> ·
+  <a href="#quickstart"><strong>Inicio rápido</strong></a> ·
+  <a href="#license"><strong>Licencia</strong></a>
 </p>
 
 > **Aviso honesto.** AdTestPro produce evaluaciones de anuncios válidas según el esquema y
@@ -41,11 +37,9 @@
 > sustituto de la investigación con personas— y no hace afirmaciones de CTR, ventas ni
 > incremento causal.
 
-> **Licencia.** Código abierto bajo **GPLv3**; el uso comercial o propietario requiere una
-> **licencia comercial** (por desarrollador / equipo / organización). Consulta [Licencia](#license).
+[Verlo en acción](#see-it-in-action) · [Problema](#problem) · [Qué obtienes](#what-you-get) · [Cómo funciona](#how-it-works) · [Inicio rápido](#quickstart) · [Configuración](#configuration) · [API](#api) · [Autoalojamiento y seguridad](#self-hosting) · [Benchmarks y rigor](#benchmarks-rigor) · [Investigación](#research-grounding) · [Hoja de ruta](#roadmap) · [Equipo de OpenCode](#team) · [Licencia](#license)
 
-[Funciones](#features) · [Inicio rápido](#quickstart) · [Configuración](#configuration) · [API](#api) · [Cómo funciona](#how-it-works) · [Benchmarks](#docs--rigor) · [Investigación](#research-grounding) · [Hoja de ruta](#roadmap) · [Licencia](#license)
-
+<a id="see-it-in-action"></a>
 ## Verlo en acción
 
 ¿Quieres ver la salida completa antes de ejecutar nada? Abre un informe real:
@@ -64,7 +58,8 @@ audiencia, extracción estructurada, panel de cobertura y metodología.
 | **Paso 3** — elige hasta 3 dimensiones de puntuación y dimensiona el panel (1–25 personas); el resumen de la ejecución refleja tu selección. | Sin barras de progreso falsas: una línea de estado y un cronómetro mientras las personas responden de forma independiente. |
 | ![Preparación de la investigación con tarjetas de preguntas y tamaño del panel](assets/screenshot-research-setup.png) | ![Estado pendiente honesto mientras se ejecuta la evaluación](assets/screenshot-pending.png) |
 
-## Por qué existe
+<a id="problem"></a>
+## El problema que resuelve AdTestPro
 
 La investigación con personas es el patrón de referencia, pero tarda semanas y cuesta miles.
 La revisión a ojo es instantánea, pero no está calibrada. AdTestPro se sitúa en medio:
@@ -74,8 +69,11 @@ antes de comprometerte con una costosa validación humana. Ejecuta el mismo brie
 creatividades distintas para comparar señales, o cambia una variable a la vez para aislar
 qué mueve la aguja.
 
-<a id="features"></a>
-## Funciones
+Úsalo para cribar varias direcciones con rapidez y llevar los candidatos más fuertes a un
+panel humano, no para sustituir ese panel.
+
+<a id="what-you-get"></a>
+## Qué obtienes
 
 | Capacidad | Qué obtienes |
 |---|---|
@@ -88,137 +86,6 @@ qué mueve la aguja.
 | **Claves de proveedor y modelos autoalojados** | Desde la pestaña **Settings**, añade / edita / activa / revela / elimina claves de proveedor con nombre (cada una con su propia Base URL) y elige el modelo principal, el grupo de puntuación y el modelo de imagen entre las casillas probadas. Los secretos permanecen en el `settings.local.json` ignorado por git (permisos 0600) o en el llavero de tu sistema operativo; las claves nunca se leen desde `.env`. |
 | **Informe visual + exportación a PDF** | Medias por dimensión ordenadas (±1 sd), distribuciones de valoraciones, un mapa de calor persona×dimensión, un radar de perfil, composición del panel, sentimiento por tema, mezcla de modelos y confianza de la evidencia, todo en HTML/CSS plano, de modo que el **PDF** de un clic lleva los mismos datos que la página. |
 | **Interfaz profesional para operadores** | Formulario guiado de tres pasos, vista previa local de la imagen, validación a nivel de campo, estado pendiente honesto e informe listo para decidir con distribuciones y anclas de evidencia. Claro/oscuro, accesible por teclado, sin dependencias de CDN. |
-
-<a id="quickstart"></a>
-## Inicio rápido
-
-```bash
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Abre `http://localhost:8000/settings`, añade tu clave de proveedor y actívala. Una Base URL
-en blanco se resuelve a **OpenRouter** (`https://openrouter.ai/api/v1`); usa
-`https://api.openai.com/v1` para una clave directa de OpenAI. Las claves se guardan en el
-`settings.local.json` ignorado por git (permisos 0600); las claves de `.env` no se leen.
-
-Los modelos también se eligen aquí, en la sección **Models** de la pestaña **Settings**: el
-modelo de texto principal, un grupo de puntuación opcional (las casillas probadas), el modelo
-de imagen y el tiempo de espera por llamada; no hacen falta archivos de entorno.
-
-Después abre `http://localhost:8000/`, rellena el brief, sube un PNG/JPEG (≤15MB), elige hasta
-3 preguntas, define el tamaño del panel y ejecuta. `GET /ready` informa `{"ready": true}` cuando
-está configurado; `GET /health` es la sonda de actividad offline.
-
-Cada ejecución almacenada puede descargarse como **PDF** desde la página del informe o desde la
-lista de ejecuciones: las mismas secciones, cifras y gráficos que la página, maquetados para
-imprimir. La exportación a PDF usa WeasyPrint; necesita las bibliotecas de sistema pango/cairo
-(la imagen de Docker las instala; en macOS, `brew install pango`). Si faltan, el botón se oculta
-y la ruta devuelve 503, así que la aplicación sigue funcionando.
-
-### Docker
-
-**Con Docker Compose (recomendado):**
-
-```bash
-# build and run (foreground — watch logs; Ctrl-C to stop)
-docker compose up --build
-
-# or run detached
-docker compose up --build -d
-open http://localhost:8000/settings   # add key → then http://localhost:8000/
-
-# verify
-curl localhost:8000/health           # {"status":"healthy"}
-curl localhost:8000/ready            # {"ready":true} when a key is active
-
-# logs / stop
-docker compose logs -f
-docker compose down                  # stop; data stays in volume adtestpro-data
-docker compose down -v               # stop and wipe settings/history (danger)
-```
-
-**Con Docker a secas (sin compose):**
-
-```bash
-docker build -t adtestpro .
-
-docker run -d --name adtestpro \
-  -p 8000:8000 \
-  -v adtestpro-data:/data \
-  -e ADTESTPRO_DATA_DIR=/data \
-  --restart unless-stopped \
-  adtestpro
-
-# optional .env overrides (rare — provider keys are usually set in the UI):
-# docker run -d --name adtestpro -p 8000:8000 -v adtestpro-data:/data \
-#   -e ADTESTPRO_DATA_DIR=/data --env-file .env adtestpro
-
-# after a code change
-docker build -t adtestpro . && docker rm -f adtestpro && \
-docker run -d --name adtestpro -p 8000:8000 -v adtestpro-data:/data \
-  -e ADTESTPRO_DATA_DIR=/data adtestpro
-```
-
-Docker conserva los ajustes, las entradas recordadas y el historial de ejecuciones en el volumen
-con nombre `adtestpro-data` (montado en `/data`), de modo que reconstruir no reinicia tu
-configuración. El formulario de evaluación recuerda tu brief, el tamaño del panel y las preguntas
-elegidas entre ejecuciones (la imagen subida nunca se guarda); usa **Clear saved inputs** para
-olvidarlas.
-
-**Configuración de modelos** — se define en la sección **Models** de la pestaña **Settings**, o
-mediante variables de entorno (los valores de la interfaz tienen prioridad sobre el entorno):
-
-```bash
-ADTESTPRO_MODEL=openai/gpt-4o-mini   # must be vision-capable
-ADTESTPRO_MODELS=openai/gpt-4o-mini,anthropic/claude-sonnet-5,deepseek/deepseek-v4-flash
-```
-
-<a id="configuration"></a>
-## Configuración
-
-| Variable | ¿Obligatoria? | Valor por defecto | Propósito |
-|---|---|---|---|
-| Clave de proveedor | vía UI | — | Añadir/activar en **Settings → Provider**; se guarda en `settings.local.json`, no se lee desde `.env` |
-| Base URL | vía UI | OpenRouter | Por clave en **Settings → Provider**; en blanco se resuelve a `https://openrouter.ai/api/v1`. La variable `ADTESTPRO_BASE_URL` solo aplica a la CLI de benchmarks |
-| `OPENAI_API_KEY` | no | — | Solo la usan las ejecuciones en vivo de `benchmarks/evaluate.py` y otros consumidores directos de `llm.shared_client` |
-| `ADTESTPRO_MODEL` | no | `openai/gpt-4o-mini` | ID del modelo principal (con visión para la extracción). Se define en **Settings → Models** o por entorno; OpenRouter usa IDs `vendor/model` |
-| `ADTESTPRO_MODELS` | no | — | Grupo separado por comas que se rota entre personas durante la puntuación (la diversificación contra sesgos). Elige las casillas probadas en **Settings → Models**, o por entorno |
-| `ADTESTPRO_IMAGE_MODEL` | no | modelo principal | Modelo de visión dedicado para la única llamada de extracción de imagen; debe aceptar entradas de imagen. Se define en **Settings → Models** o por entorno |
-| `ADTESTPRO_MAX_CONCURRENCY` | no | `4` | Máximo de llamadas concurrentes al proveedor |
-| `ADTESTPRO_TIMEOUT_S` | no | `60` | Tiempo de espera por llamada (usa 120+ para generaciones estructuradas de ~6k tokens) |
-| `ADTESTPRO_PIPELINE_TIMEOUT_S` | no | `300` | Presupuesto de tiempo total por ejecución |
-| `ALLOWED_ORIGINS` | no | `http://localhost:8000,…` | Lista blanca de CORS |
-| `ADTESTPRO_LOG_LEVEL` | no | `INFO` | Nivel de registro en terminal |
-| `ADTESTPRO_DATA_DIR` | no | raíz del repositorio | Dónde viven `settings.local.json`, `preferences.json` y `adtestpro.db`. Docker define `/data`, un volumen con nombre, para que los ajustes y el historial sobrevivan a las reconstrucciones |
-| `ADTESTPRO_DISABLE_KEYRING` | no | — | Ponlo a `1` para omitir por completo el llavero del sistema (sin interfaz/CI/llaveros bloqueados); los secretos se quedan en el archivo de ajustes 0600 |
-| `ADTESTPRO_REVISION` | no | — | Revisión del código estampada en los comprobantes cuando git no está disponible (contenedores) |
-
-## API
-
-```bash
-curl -X POST http://localhost:8000/api/evaluations \
-  -F product_description="Reusable water bottle" \
-  -F campaign_objective="Test launch creative" \
-  -F age_min=25 -F age_max=40 \
-  -F location="Austin, USA" \
-  -F interests="running, coffee" \
-  -F pain_points="lack of time, plastic waste" \
-  -F category_familiarity=casual \
-  -F question_ids=attention,clarity \
-  -F persona_count=12 \
-  -F image=@ad.png
-```
-
-Devuelve un único `EvaluationResult`: `status`, `brief`, `personas`, `extraction`,
-`responses`, `scores.per_question` (media, mediana, desviación típica, distribución, desacuerdo),
-`themes`, `recommendations`, `uncertainty` y una `trace` completa de las llamadas al proveedor.
-La cabecera opcional `Idempotency-Key` permite repetir de forma segura. Contratos completos:
-`/openapi.json`; documentación interactiva en `/docs`.
-
-Coste: ~$0.05–0.15 por ejecución de 12 personas × 3 preguntas, escalando linealmente con el
-tamaño del panel.
 
 <a id="how-it-works"></a>
 ## Cómo funciona — Flash Poll (panel de preguntas fijas)
@@ -271,7 +138,144 @@ se estampan desde las ranuras. El acceso al llavero está acotado para que un ll
 sin interfaz nunca bloquee el arranque; pon `ADTESTPRO_DISABLE_KEYRING=1` para omitirlo por
 completo.
 
-## Ajustes e historial de ejecuciones
+<a id="quickstart"></a>
+## Inicio rápido
+
+```bash
+python -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+Abre `http://localhost:8000/settings`, añade tu clave de proveedor y actívala. Una Base URL
+en blanco se resuelve a **OpenRouter** (`https://openrouter.ai/api/v1`); usa
+`https://api.openai.com/v1` para una clave directa de OpenAI. Las claves se guardan en el
+`settings.local.json` ignorado por git (permisos 0600); las claves de `.env` no se leen.
+
+Los modelos también se eligen aquí, en la sección **Models** de la pestaña **Settings**: el
+modelo de texto principal, un grupo de puntuación opcional (las casillas probadas), el modelo
+de imagen y el tiempo de espera por llamada; no hacen falta archivos de entorno.
+
+Después abre `http://localhost:8000/`, rellena el brief, sube un PNG/JPEG (≤15MB), elige hasta
+3 preguntas, define el tamaño del panel y ejecuta. `GET /ready` informa `{"ready": true}` cuando
+está configurado; `GET /health` es la sonda de actividad offline.
+
+Cada ejecución almacenada puede descargarse como **PDF** desde la página del informe o desde la
+lista de ejecuciones: las mismas secciones, cifras y gráficos que la página, maquetados para
+imprimir. La exportación a PDF usa WeasyPrint; necesita las bibliotecas de sistema pango/cairo
+(la imagen de Docker las instala; en macOS, `brew install pango`). Si faltan, el botón se oculta
+y la ruta devuelve 503, así que la aplicación sigue funcionando.
+
+Docker es la forma recomendada de autoalojarlo: consulta [Autoalojamiento y seguridad](#self-hosting).
+
+<a id="configuration"></a>
+## Configuración
+
+| Variable | ¿Obligatoria? | Valor por defecto | Propósito |
+|---|---|---|---|
+| Clave de proveedor | vía UI | — | Añadir/activar en **Settings → Provider**; se guarda en `settings.local.json`, no se lee desde `.env` |
+| Base URL | vía UI | OpenRouter | Por clave en **Settings → Provider**; en blanco se resuelve a `https://openrouter.ai/api/v1`. La variable `ADTESTPRO_BASE_URL` solo aplica a la CLI de benchmarks |
+| `OPENAI_API_KEY` | no | — | Solo la usan las ejecuciones en vivo de `benchmarks/evaluate.py` y otros consumidores directos de `llm.shared_client` |
+| `ADTESTPRO_MODEL` | no | `openai/gpt-4o-mini` | ID del modelo principal (con visión para la extracción). Se define en **Settings → Models** o por entorno; OpenRouter usa IDs `vendor/model` |
+| `ADTESTPRO_MODELS` | no | — | Grupo separado por comas que se rota entre personas durante la puntuación (la diversificación contra sesgos). Elige las casillas probadas en **Settings → Models**, o por entorno |
+| `ADTESTPRO_IMAGE_MODEL` | no | modelo principal | Modelo de visión dedicado para la única llamada de extracción de imagen; debe aceptar entradas de imagen. Se define en **Settings → Models** o por entorno |
+| `ADTESTPRO_MAX_CONCURRENCY` | no | `4` | Máximo de llamadas concurrentes al proveedor |
+| `ADTESTPRO_TIMEOUT_S` | no | `60` | Tiempo de espera por llamada (usa 120+ para generaciones estructuradas de ~6k tokens) |
+| `ADTESTPRO_PIPELINE_TIMEOUT_S` | no | `300` | Presupuesto de tiempo total por ejecución |
+| `ALLOWED_ORIGINS` | no | `http://localhost:8000,…` | Lista blanca de CORS |
+| `ADTESTPRO_LOG_LEVEL` | no | `INFO` | Nivel de registro en terminal |
+| `ADTESTPRO_DATA_DIR` | no | raíz del repositorio | Dónde viven `settings.local.json`, `preferences.json` y `adtestpro.db`. Docker define `/data`, un volumen con nombre, para que los ajustes y el historial sobrevivan a las reconstrucciones |
+| `ADTESTPRO_DISABLE_KEYRING` | no | — | Ponlo a `1` para omitir por completo el llavero del sistema (sin interfaz/CI/llaveros bloqueados); los secretos se quedan en el archivo de ajustes 0600 |
+| `ADTESTPRO_REVISION` | no | — | Revisión del código estampada en los comprobantes cuando git no está disponible (contenedores) |
+
+**Configuración de modelos** — se define en la sección **Models** de la pestaña **Settings**, o
+mediante variables de entorno (los valores de la interfaz tienen prioridad sobre el entorno):
+
+```bash
+ADTESTPRO_MODEL=openai/gpt-4o-mini   # must be vision-capable
+ADTESTPRO_MODELS=openai/gpt-4o-mini,anthropic/claude-sonnet-5,deepseek/deepseek-v4-flash
+```
+
+<a id="api"></a>
+## API
+
+```bash
+curl -X POST http://localhost:8000/api/evaluations \
+  -F product_description="Reusable water bottle" \
+  -F campaign_objective="Test launch creative" \
+  -F age_min=25 -F age_max=40 \
+  -F location="Austin, USA" \
+  -F interests="running, coffee" \
+  -F pain_points="lack of time, plastic waste" \
+  -F category_familiarity=casual \
+  -F question_ids=attention,clarity \
+  -F persona_count=12 \
+  -F image=@ad.png
+```
+
+Devuelve un único `EvaluationResult`: `status`, `brief`, `personas`, `extraction`,
+`responses`, `scores.per_question` (media, mediana, desviación típica, distribución, desacuerdo),
+`themes`, `recommendations`, `uncertainty` y una `trace` completa de las llamadas al proveedor.
+La cabecera opcional `Idempotency-Key` permite repetir de forma segura. Contratos completos:
+`/openapi.json`; documentación interactiva en `/docs`.
+
+Coste: ~$0.05–0.15 por ejecución de 12 personas × 3 preguntas, escalando linealmente con el
+tamaño del panel.
+
+<a id="self-hosting"></a>
+## Autoalojamiento y seguridad
+
+### Docker
+
+**Con Docker Compose (recomendado):**
+
+```bash
+# build and run (foreground — watch logs; Ctrl-C to stop)
+docker compose up --build
+
+# or run detached
+docker compose up --build -d
+open http://localhost:8000/settings   # add key → then http://localhost:8000/
+
+# verify
+curl localhost:8000/health           # {"status":"healthy"}
+curl localhost:8000/ready            # {"ready":true} when a key is active
+
+# logs / stop
+docker compose logs -f
+docker compose down                  # stop; data stays in volume adtestpro-data
+docker compose down -v               # stop and wipe settings/history (danger)
+```
+
+**Con Docker a secas (sin compose):**
+
+```bash
+docker build -t adtestpro .
+
+docker run -d --name adtestpro \
+  -p 8000:8000 \
+  -v adtestpro-data:/data \
+  -e ADTESTPRO_DATA_DIR=/data \
+  --restart unless-stopped \
+  adtestpro
+
+# optional .env overrides (rare — provider keys are usually set in the UI):
+# docker run -d --name adtestpro -p 8000:8000 -v adtestpro-data:/data \
+#   -e ADTESTPRO_DATA_DIR=/data --env-file .env adtestpro
+
+# after a code change
+docker build -t adtestpro . && docker rm -f adtestpro && \
+docker run -d --name adtestpro -p 8000:8000 -v adtestpro-data:/data \
+  -e ADTESTPRO_DATA_DIR=/data adtestpro
+```
+
+Docker conserva los ajustes, las entradas recordadas y el historial de ejecuciones en el volumen
+con nombre `adtestpro-data` (montado en `/data`), de modo que reconstruir no reinicia tu
+configuración. El formulario de evaluación recuerda tu brief, el tamaño del panel y las preguntas
+elegidas entre ejecuciones (la imagen subida nunca se guarda); usa **Clear saved inputs** para
+olvidarlas.
+
+### Ajustes e historial de ejecuciones
 
 - **Settings** (barra de navegación) — secciones **Provider** y **Models**: gestiona claves de
   proveedor con nombre (**añadir / editar / activar / revelar / eliminar**), cada una con su
@@ -290,12 +294,27 @@ completo.
   la pestaña no pierde la ejecución; sigue en el servidor y se registra al terminar. Un segundo
   envío se redirige (navegador) o se rechaza con `409` (API). Las ejecuciones por API ocupan la
   misma ranura, así que la interfaz y la API nunca se ejecutan a la vez.
-- Suposición de un solo usuario: los ajustes y el historial son globales del servidor. Varios
-  usuarios concurrentes los compartirían; el aislamiento multiusuario requiere autenticación y
-  queda fuera del alcance.
+- Suposición de un solo usuario: AdTestPro es autoalojado y de un solo usuario, sin capa de
+  autenticación; los ajustes y el historial son globales del servidor, así que varios usuarios
+  concurrentes los compartirían. El aislamiento multiusuario requiere autenticación y queda
+  fuera del alcance.
 
-<a id="docs--rigor"></a>
-## Documentación y rigor
+### Notas de seguridad
+
+Nunca hagas commit de `.env` ni de `settings.local.json`. Las claves de proveedor las gestiona la
+interfaz de Settings: se guardan en `settings.local.json` (permisos 0600) o, cuando está activado,
+en el llavero del sistema operativo, y no se leen desde el entorno. La aplicación nunca registra
+claves, prompts, imágenes ni perfiles de personas: los registros de ejecución contienen
+exclusivamente IDs, tiempos por etapa y recuentos de tokens.
+
+### Adquisición y licencias
+
+AdTestPro tiene **doble licencia**: código abierto bajo **GPLv3**, o una **licencia comercial**
+(por desarrollador / equipo / organización) para uso propietario. Consulta la
+[Licencia](#license) para los términos exactos y los datos de contacto.
+
+<a id="benchmarks-rigor"></a>
+## Benchmarks y rigor
 
 - `benchmarks/README.md` — protocolos PersonaBench / AdExtract-60 / AdScore-24, umbrales de
   puerta y qué está bloqueado por datos humanos
@@ -361,14 +380,7 @@ invalidar un panel que por lo demás es bueno.
 | Endpoint de API de flash poll | Planificado — `POST /api/flash` devuelve puntuaciones sin la interfaz, para integrarlas en CI/CD o en flujos de construcción de anuncios |
 | Calibración con paneles humanos para las puertas de benchmark | **Bloqueado por datos humanos** |
 
-## Notas de seguridad
-
-Nunca hagas commit de `.env` ni de `settings.local.json`. Las claves de proveedor las gestiona la
-interfaz de Settings: se guardan en `settings.local.json` (permisos 0600) o, cuando está activado,
-en el llavero del sistema operativo, y no se leen desde el entorno. La aplicación nunca registra
-claves, prompts, imágenes ni perfiles de personas: los registros de ejecución contienen
-exclusivamente IDs, tiempos por etapa y recuentos de tokens.
-
+<a id="team"></a>
 ## Equipo de desarrollo de OpenCode
 
 Este repositorio incluye un equipo de OpenCode local al proyecto para trabajo de desarrollo
@@ -407,5 +419,19 @@ AdTestPro tiene **doble licencia**:
   comerciales en los que mantienes tu código privado, incluidos los productos que vendes. Hay
   niveles por desarrollador, por equipo y por organización en
   <https://adtestpro.com/license> o mediante support@adtestpro.com.
+
+<a id="cta"></a>
+## Empieza a cribar en minutos, no en semanas
+
+Clona el repositorio, ejecuta el Inicio rápido, añade una clave de proveedor en **Settings** y
+prueba tu próxima creatividad con una audiencia sintética. Es de código abierto y autoalojado, así
+que puedes probar todo el flujo antes de comprometerte con un panel humano, o con una licencia
+comercial.
+
+<p align="center">
+  <a href="#quickstart"><strong>Empezar →</strong></a> ·
+  <a href="examples/instantly-automated-outreach.pdf">Leer un informe de ejemplo</a> ·
+  <a href="https://github.com/AnanyaP-WDW/AdTestPro/stargazers">Dejar una estrella</a>
+</p>
 
 Copyright (c) 2026 Ananya Pathak. All rights reserved.
