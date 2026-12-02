@@ -1,14 +1,21 @@
-# Never bake secrets or local runtime state into the image.
+# Bound the build context: no VCS, worktrees, envs, runtime data, or secrets.
 .git
-.gitignore
+.adtestpro-team
 venv
 .venv
 __pycache__
-*.pyc
+*.py[cod]
 .pytest_cache
-.env
+data
+.env*
 settings.local.json
 preferences.json
-data
-.DS_Store
+adtestpro.db*
+tests
+benchmarks
+examples
+docs
+*.md
+# Runtime only needs assets/logo.svg; keep README screenshots out of the image.
 assets/*.png
+.DS_Store

@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -18,10 +19,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libffi8 shared-mime-info fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
+# Deps first: app and asset edits reuse this layer; only requirements.txt busts it.
+# The pip cache lives in the mount, not in the image.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.txt
 
-COPY . .
+# Explicit copy set: app/ holds code, templates, static, and prompts; assets/
+# holds the logo the PDF cover inlines. No COPY . .
+COPY app/ ./app/
+COPY assets/ ./assets/
 
 EXPOSE 8000
 
