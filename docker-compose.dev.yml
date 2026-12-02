@@ -1,0 +1,17 @@
+# Local development: live source mount + hot reload.
+#
+# Usage (from the repo root):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml down
+#
+# The base file bind-mounts the repo at /app and keeps settings/history in the
+# adtestpro-data volume. This override swaps the production CMD for uvicorn's
+# reloader, scoped to /app/app so test, doc, and asset edits do not trigger a
+# needless reload (Jinja templates and StaticFiles are read from disk per
+# request). Changing requirements.txt still needs a rebuild.
+services:
+  web:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app --reload-delay 0.5
+    init: true
+    restart: "no"

@@ -37,6 +37,7 @@ from app.core.media import (
 from app.core.settings import DEFAULT_MODEL
 from app.core.models import (
     MAX_PERSONAS,
+    MAX_QUESTIONS,
     PROMPT_VERSIONS,
     AdExtraction,
     AudienceBrief,
@@ -60,7 +61,6 @@ logger = logging.getLogger("adtestpro.pipeline")
 PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 
 PERSONA_COUNT = 12
-MAX_QUESTIONS = 3
 MIN_VALID_FRACTION = 0.5
 DISAGREE_STDEV = 1.0
 DISAGREE_RANGE = 3
@@ -681,10 +681,29 @@ QUESTIONS: dict[str, SurveyQuestion] = {
         SurveyQuestion(id="action_intent", text="How likely are you to act on this ad?",
             rubric={1: "Definitely will not act", 2: "Unlikely to act", 3: "Might act",
                     4: "Likely to act", 5: "Definitely will act"}),
+        SurveyQuestion(id="brand_salience", text="How clearly does this ad tell you which brand is advertising?",
+            rubric={1: "No idea which brand", 2: "Vague sense of the brand", 3: "Brand is recognizable",
+                    4: "Brand is clear", 5: "Brand is unmistakable"}),
+        SurveyQuestion(id="distinctiveness", text="How different does this ad feel from other ads in this category?",
+            rubric={1: "Just like every other ad", 2: "Mostly familiar", 3: "Somewhat different",
+                    4: "Clearly different", 5: "Unlike anything else in the category"}),
+        SurveyQuestion(id="emotional_response", text="How does this ad make you feel?",
+            rubric={1: "Very negative", 2: "Somewhat negative", 3: "Neutral",
+                    4: "Somewhat positive", 5: "Very positive"}),
+        SurveyQuestion(id="memorability", text="How memorable is this ad?",
+            rubric={1: "I would forget it immediately", 2: "Mostly forgettable", 3: "I might remember it",
+                    4: "I would likely remember it", 5: "I would remember it tomorrow"}),
+        SurveyQuestion(id="information_sufficiency", text="Does the ad give you enough information to decide whether it is for you?",
+            rubric={1: "Not nearly enough", 2: "Missing key details", 3: "Partly enough",
+                    4: "Mostly enough", 5: "Everything I need"}),
     ]
 }
 
-QUESTION_IDS: list[str] = ["attention", "clarity", "relevance", "credibility", "action_intent"]
+QUESTION_IDS: list[str] = [
+    "attention", "clarity", "relevance", "credibility", "action_intent",
+    "brand_salience", "distinctiveness", "emotional_response", "memorability",
+    "information_sufficiency",
+]
 
 
 def select_questions(ids: list[str]) -> list[SurveyQuestion]:

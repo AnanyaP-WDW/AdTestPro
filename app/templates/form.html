@@ -194,14 +194,19 @@
                     <p class="form-section__desc">Each persona answers independently on a 1–5 scale; disagreement widens ranges rather than averaging away.</p>
 
                     <fieldset>
-                        <legend class="field__label">Questions <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required, up to 3)</span></legend>
+                        <legend class="field__label">Questions <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required, up to 5)</span></legend>
                         <div class="cols cols-2">
                             {% set q_hints = {
                                 'attention': 'Does the ad stop the scroll?',
                                 'clarity': 'Is the message understood?',
                                 'relevance': 'Does it fit persona needs?',
                                 'credibility': 'Is it believed?',
-                                'action_intent': 'Would they act on it?'
+                                'action_intent': 'Would they act on it?',
+                                'brand_salience': 'Is the brand unmistakable?',
+                                'distinctiveness': 'Does it stand out from the category?',
+                                'emotional_response': 'How does it make them feel?',
+                                'memorability': 'Would they remember it tomorrow?',
+                                'information_sufficiency': 'Can they judge whether it is for them?'
                             } %}
                             {% for qid in question_ids_list %}
                             <label class="choice">

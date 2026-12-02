@@ -22,7 +22,7 @@
   <a href="https://github.com/AnanyaP-WDW/AdTestPro/actions/workflows/ci.yml"><img src="https://github.com/AnanyaP-WDW/AdTestPro/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/AnanyaP-WDW/AdTestPro/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-GPLv3%20%7C%20commercial-blue" alt="License: GPLv3 or commercial"></a>
   <img src="https://img.shields.io/badge/python-3.11-blue" alt="Python 3.11">
-  <img src="https://img.shields.io/badge/tests-225%20offline-brightgreen" alt="225 offline tests">
+  <img src="https://img.shields.io/badge/tests-229%20offline-brightgreen" alt="229 offline tests">
   <img src="https://img.shields.io/badge/built%20with-FastAPI-009485" alt="Built with FastAPI">
 </p>
 
@@ -54,7 +54,7 @@ extraction, coverage panel, and methodology.
 
 | Research setup | Honest pending state |
 |---|---|
-| **Step 3** — pick up to 3 scoring dimensions and size the panel (1–25 personas); the run summary tracks your selection. | No fake progress bars: one status line and an elapsed timer while personas answer independently. |
+| **Step 3** — pick up to 5 questions from a bank of ten and size the panel (1–25 personas); the run summary tracks your selection. | No fake progress bars: one status line and an elapsed timer while personas answer independently. |
 | ![Research setup with question cards and panel size](assets/screenshot-research-setup.png) | ![Honest pending state while the evaluation runs](assets/screenshot-pending.png) |
 
 <a id="problem"></a>
@@ -79,7 +79,7 @@ to a human panel — not to replace that panel.
 | **Flash-poll workflow** | Upload → define audience → score → iterate. A full cycle takes 1–3 minutes. Change one variable at a time to isolate what moves the needle, or run the same brief against different creatives to compare signals. Structured A/B comparison is planned on the [roadmap](#roadmap). |
 | **Coverage panel, not fake people** | Up to 25 personas (default 12) spanning your pain points, interests, familiarity, price sensitivity, and skeptical→receptive stance — plus **decision-relevant specificity**: each persona gets a concrete situation, job-to-be-done, current alternative, objections, proof needs, and switching cost. Every fact traces to your brief (`supplied`) vs. inference (`hypothesis + basis`). No names, no backstories, no sensitive attributes. |
 | **Observation vs. interpretation split** | Visible text (exact), brand, claims, CTA with evidence quotes and image regions — kept separate from tone/symbolism/persuasion reads. Missing logo, price, or CTA stays `unknown`, never invented. |
-| **Stable 1–5 rubrics** | Attention, clarity, relevance, credibility, action intent — each with behavioral anchors. Disagreement widens the range instead of averaging it away; minority views survive synthesis by construction. |
+| **Stable 1–5 rubrics** | A bank of ten rubrics — attention, clarity, relevance, credibility, action intent, brand salience, distinctiveness, emotional response, memorability, information sufficiency — each with behavioral anchors; pick up to five per run. Disagreement widens the range instead of averaging it away; minority views survive synthesis by construction. |
 | **Model hedge** | Optional `ADTESTPRO_MODELS` pool rotates models across personas during scoring, so one vendor's priors can't dominate every judgment. Image extraction uses a dedicated vision model. Per-call models recorded in receipts. |
 | **Receipts** | Every run records model IDs, prompt hashes, token use, latency, repairs, warnings, and code revision. Cached replay is bit-for-bit deterministic. |
 | **Self-hosted provider keys & models** | From the **Settings** tab, add / edit / activate / reveal / delete named provider keys (each with its own Base URL) and pick the primary model, scoring pool, and image model from the tested checkboxes. Secrets stay in gitignored `settings.local.json` (mode 0600) or your OS keychain; keys are never read from `.env`. |
@@ -154,7 +154,7 @@ text model, an optional scoring pool (the tested checkboxes), the image model, a
 per-call timeout — no env files required.
 
 Then open `http://localhost:8000/`, fill the brief, upload a PNG/JPEG (≤15MB), pick up to
-3 questions, set the panel size, and run. `GET /ready` reports `{"ready": true}` when
+5 questions from the ten-rubric bank, set the panel size, and run. `GET /ready` reports `{"ready": true}` when
 configured; `GET /health` is the offline liveness probe.
 
 Every stored run can be downloaded as a **PDF** from the report page or the Runs list —
@@ -216,7 +216,8 @@ Returns a single `EvaluationResult`: `status`, `brief`, `personas`, `extraction`
 Optional `Idempotency-Key` header replays safely. Full contracts: `/openapi.json`,
 interactive docs at `/docs`.
 
-Cost: ~$0.05–0.15 per 12-persona × 3-question run, scaling linearly with panel size.
+Cost: ~$0.05–0.15 for a 12-persona × 3-question run; the figure scales with panel size and
+question count.
 
 <a id="self-hosting"></a>
 ## Self-hosting &amp; security
@@ -313,7 +314,7 @@ license** (per-developer / team / organization) for proprietary use. See
   thresholds, and what's blocked on human data
 - `benchmarks/evaluate.py` — metrics + deterministic replay (`replay-cached`, `replay-fresh`)
   + the generic-vs-specific persona ablation (`specificity --brief … --image …`)
-- 225 offline tests (`pytest tests/`) run the full pipeline on fixtures with zero network
+- 229 offline tests (`pytest tests/`) run the full pipeline on fixtures with zero network
 
 <a id="research-grounding"></a>
 ## Research grounding

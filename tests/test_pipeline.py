@@ -3,6 +3,7 @@
 import asyncio
 import io
 import json
+import re
 
 import pytest
 
@@ -125,7 +126,6 @@ def full_fake(question_ids=("clarity", "relevance"), ratings=(4, 5), split_panel
         system = kw["messages"][0]["content"]
         user = kw["messages"][1]["content"]
         if "respondent profiles" in system:
-            import re
             m = re.search(r"ids p(\d+)\.\.p(\d+)", user)
             if m:
                 lo, hi = int(m.group(1)), int(m.group(2))
@@ -138,8 +138,11 @@ def full_fake(question_ids=("clarity", "relevance"), ratings=(4, 5), split_panel
             return extraction_payload()
         if "AS the given persona" in system:
             state["respond_n"] += 1
+            # Answer exactly the ids in the rubric text, so a requested subset or
+            # the full five works without rebuilding the fake for each test.
+            requested = re.findall(r"^- ([a-z_]+): ", user, re.M) or list(question_ids)
             answers = []
-            for j, q in enumerate(question_ids):
+            for j, q in enumerate(requested):
                 if split_panel:
                     rating = 1 if state["respond_n"] % 2 == 1 else 5
                 else:
@@ -495,8 +498,37 @@ def test_s1_stable_questions_and_rubric_boundaries():
     assert [q.id for q in qs] == ["attention", "clarity", "action_intent"]
     for q in QUESTIONS.values():
         assert set(q.rubric.keys()) == {1, 2, 3, 4, 5}
+    assert len(QUESTIONS) == 10
+    five = ["attention", "clarity", "relevance", "credibility", "action_intent"]
+    assert [q.text for q in select_questions(five)] == [
+        "How much does this ad grab your attention?",
+        "How clear is the ad's message?",
+        "How relevant is this ad to your needs?",
+        "How believable is this ad?",
+        "How likely are you to act on this ad?",
+    ]
+    assert QUESTIONS["brand_salience"].text == "How clearly does this ad tell you which brand is advertising?"
+    assert QUESTIONS["brand_salience"].rubric == {
+        1: "No idea which brand", 2: "Vague sense of the brand", 3: "Brand is recognizable",
+        4: "Brand is clear", 5: "Brand is unmistakable"}
+    assert QUESTIONS["distinctiveness"].text == "How different does this ad feel from other ads in this category?"
+    assert QUESTIONS["distinctiveness"].rubric == {
+        1: "Just like every other ad", 2: "Mostly familiar", 3: "Somewhat different",
+        4: "Clearly different", 5: "Unlike anything else in the category"}
+    assert QUESTIONS["emotional_response"].text == "How does this ad make you feel?"
+    assert QUESTIONS["emotional_response"].rubric == {
+        1: "Very negative", 2: "Somewhat negative", 3: "Neutral",
+        4: "Somewhat positive", 5: "Very positive"}
+    assert QUESTIONS["memorability"].text == "How memorable is this ad?"
+    assert QUESTIONS["memorability"].rubric == {
+        1: "I would forget it immediately", 2: "Mostly forgettable", 3: "I might remember it",
+        4: "I would likely remember it", 5: "I would remember it tomorrow"}
+    assert QUESTIONS["information_sufficiency"].text == "Does the ad give you enough information to decide whether it is for you?"
+    assert QUESTIONS["information_sufficiency"].rubric == {
+        1: "Not nearly enough", 2: "Missing key details", 3: "Partly enough",
+        4: "Mostly enough", 5: "Everything I need"}
     with pytest.raises(BriefInvalid):
-        select_questions(["attention", "clarity", "relevance", "credibility"])
+        select_questions(five + ["brand_salience"])  # six exceeds the cap
     with pytest.raises(BriefInvalid):
         select_questions(["q1"])
 

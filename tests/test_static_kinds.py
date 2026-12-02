@@ -123,7 +123,7 @@ def test_kind_casing_is_normalized_before_prompt_choice():
     assert "extract_banner" in r.json()["trace"]["prompt_hashes"]
 
 
-def test_image_prompts_stay_on_v3_without_viewing_context():
+def test_image_prompts_stay_on_v4_without_viewing_context():
     image_client = full_fake()
     app.state.llm_client = image_client
     try:
@@ -133,7 +133,7 @@ def test_image_prompts_stay_on_v3_without_viewing_context():
     finally:
         app.state.llm_client = None
     assert r.status_code == 200
-    assert r.json()["trace"]["prompt_versions"]["respond"] == "respond-v3"
+    assert r.json()["trace"]["prompt_versions"]["respond"] == "respond-v4"
     respond_user = next(c["messages"][1]["content"] for c in image_client.calls
                         if "AS the given persona" in c["messages"][0]["content"])
     assert "Viewing context" not in respond_user
