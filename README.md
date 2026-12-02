@@ -354,6 +354,27 @@ UI: stored in `settings.local.json` (mode 0600) or, when enabled, the OS keychai
 read from the environment. The app never logs keys, prompts, images, or persona profiles
 — run logs carry IDs, stage timings, and token counts exclusively.
 
+## OpenCode development team
+
+This repository includes a project-local OpenCode team for bounded development work:
+
+```text
+/team Audit the v2 branch and propose the next implementation task
+/team Add a regression test for the active-run 409 response
+```
+
+The team lead coordinates a read-only planner, isolated engineers, a read-only
+reviewer, and an integrator. Candidate changes live under the ignored
+`.adtestpro-team/worktrees/` directory; the main worktree stays clean until you
+approve a merge. Contracts and evidence are stored under `.adtestpro-team/runs/`.
+Commit the setup before the first run; the lead refuses to start from a dirty
+worktree.
+
+The default gate is the offline CI suite plus byte-compilation. Live provider
+calls, fresh benchmarks, and human-data gates remain manual. Team agents cannot
+merge, push, tag, or release; secret paths are denied and shell access is
+narrowly allowlisted.
+
 ## Contributing
 
 Issues and PRs welcome. Keep the project's honest-label tone: no inflated claims, and
