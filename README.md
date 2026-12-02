@@ -8,8 +8,14 @@
 <h1 align="center">AdTestPro</h1>
 
 <p align="center">
-  Build faster feedback loops for ad user research.
-  Test ads, banners, and creatives against synthetic audiences before committing to expensive human panels.
+  <strong>Synthetic focus groups for ad creatives — a fast, honest screening signal
+  before you commission human research.</strong>
+</p>
+
+<p align="center">
+  Test ads, banners, and creatives against a coverage panel of AI personas, get
+  evidence-linked scores on stable rubrics, and read a decision-ready report.
+  Self-hosted, with your own provider keys.
 </p>
 
 <p align="center">
@@ -21,30 +27,18 @@
 </p>
 
 <p align="center">
-  <strong>Test any creative against a synthetic audience in minutes, not weeks —
-  for cents, not thousands.</strong>
-</p>
-
-<p align="center">
-  ⭐ If this tool helped you, please <a href="https://github.com/AnanyaP-WDW/AdTestPro/stargazers">leave a star</a> to help others find it!
-</p>
-
-<p align="center">
-  📄 <strong>See real examples:</strong>
-  <a href="examples/instantly-automated-outreach.pdf">Instantly — automated outreach</a> ·
-  <a href="examples/ai-remodelling-estimates.pdf">AI remodelling estimates</a>
-  <br>(25-persona panels, full PDF reports)
+  <a href="#see-it-in-action"><strong>See it in action</strong></a> ·
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#license"><strong>License</strong></a>
 </p>
 
 > **Honest label.** AdTestPro produces schema-valid, evidence-linked ad evaluations.
 > It is an experimental creative-screening signal — not a replacement for human
 > research — and it makes no CTR, sales, or causal-lift claims.
 
-> **License.** Open source under **GPLv3**; commercial or proprietary use requires a
-> **commercial license** (per-developer / team / organization). See [License](#license).
+[See it in action](#see-it-in-action) · [Problem](#problem) · [What you get](#what-you-get) · [How it works](#how-it-works) · [Quickstart](#quickstart) · [Configuration](#configuration) · [API](#api) · [Self-hosting & security](#self-hosting) · [Benchmarks & rigor](#benchmarks-rigor) · [Research](#research-grounding) · [Roadmap](#roadmap) · [OpenCode team](#team) · [License](#license)
 
-[Features](#features) · [Quickstart](#quickstart) · [Configuration](#configuration) · [API](#api) · [How it works](#how-it-works) · [Benchmarks](#docs--rigor) · [Research](#research-grounding) · [Roadmap](#roadmap) · [License](#license)
-
+<a id="see-it-in-action"></a>
 ## See it in action
 
 Want the full output before running anything? Open a real report:
@@ -63,7 +57,8 @@ extraction, coverage panel, and methodology.
 | **Step 3** — pick up to 3 scoring dimensions and size the panel (1–25 personas); the run summary tracks your selection. | No fake progress bars: one status line and an elapsed timer while personas answer independently. |
 | ![Research setup with question cards and panel size](assets/screenshot-research-setup.png) | ![Honest pending state while the evaluation runs](assets/screenshot-pending.png) |
 
-## Why it exists
+<a id="problem"></a>
+## The problem AdTestPro solves
 
 Human research is the gold standard but takes weeks and costs thousands.
 Gut-feel review is instant but uncalibrated. AdTestPro sits between:
@@ -73,7 +68,11 @@ committing to expensive human validation. Run the same brief against
 different creatives to compare signals, or change one variable at a time
 to isolate what moves the needle.
 
-## Features
+Use it to screen several directions quickly and bring the strongest candidates
+to a human panel — not to replace that panel.
+
+<a id="what-you-get"></a>
+## What you get
 
 | Capability | What you get |
 |---|---|
@@ -87,6 +86,56 @@ to isolate what moves the needle.
 | **Visual report + PDF export** | Ranked dimension means (±1 sd), rating distributions, a persona×dimension heatmap, a profile radar, panel composition, theme sentiment, model mix, and evidence confidence — all plain HTML/CSS, so the one-click **PDF** carries the same data as the page. |
 | **Professional operator UI** | Guided three-step form, local image preview, field-level validation, honest pending state, decision-ready report with distributions and evidence anchors. Light/dark, keyboard-accessible, no CDN dependencies. |
 
+<a id="how-it-works"></a>
+## How it works — Flash Poll (fixed-question panel)
+
+```mermaid
+flowchart TD
+    A0{"Settings · provider ready?<br/>(active key + Base URL)"}
+    A0 -->|"no"| S0["Settings page<br/>(add / edit / activate key)"]
+    S0 --> A0
+    A0 -->|"yes"| A["Brief + creative<br/>(form / API)"]
+    A --> B{"P1 · validate<br/>(pure Python)"}
+    B -->|"parse_brief, select_questions,<br/>verify_image"| C["P3 · build_coverage_matrix<br/>(pure Python)"]
+    C --> D["P3 · generate_personas<br/>LLM: personas + repair"]
+    D --> E{"P4 · validate_personas_deterministic<br/>(pure Python)"}
+    E -->|"fail"| D
+    E -->|"pass"| F["_llm_consistency_check<br/>LLM: consistency (advisory)"]
+    F --> G["E3 · extract_ad<br/>LLM: extraction (image model)"]
+    G --> H["S2 · collect_responses<br/>LLM: respond × N personas (parallel)"]
+    H --> I{"S3 · aggregate<br/>(pure Python)"}
+    I --> J["S4 · synthesize<br/>LLM: synthesize + repair"]
+    J --> K["S5 · critic<br/>LLM: critic (audit only)"]
+    K --> M["runs_store.record<br/>(SQLite + thumbnail)"]
+    M --> L["Report + receipts<br/>(scores frozen before J)"]
+
+    classDef llm fill:#e8edfb,stroke:#1e4bc8,color:#16181d;
+    classDef py fill:#e4f2e9,stroke:#14663c,color:#16181d;
+    classDef ui fill:#f3ecfb,stroke:#6b3fa0,color:#16181d;
+    class A0,S0 ui;
+    class D,F,G,H,J,K llm;
+    class B,C,E,I py;
+```
+
+Blue stages are bounded LLM calls (one repair pass each, fully traced); green stages
+are pure Python; purple stages are the Settings/provider gate. The run starts only
+when a stored key is active (`/ready`); the aggregation step freezes scores before
+synthesis and the critic run — the model can contextualize numbers but never move
+them. The consistency check is advisory-only (warns, never blocks); the respond
+fan-out fires N parallel calls (4-at-a-time), each tagged with its pool model.
+Every terminal run is then recorded to local SQLite for history.
+
+**Resilience.** Each LLM stage is capped at three provider calls: if the model rejects
+`json_schema`/`json_object`, the adapter drops the response format and still reserves one
+schema repair carrying the validation error. Slightly malformed extraction output is
+salvaged (a value without evidence is downgraded to `unknown` with a visible warning)
+rather than failing the whole run, and a failed image model is retried once on the
+primary model. Persona generation regenerates only for hard constraint failures — a
+missing specificity basis is a warning, and coverage fields are stamped from the slots.
+Keychain access is bounded so a locked or headless keychain never blocks startup — set
+`ADTESTPRO_DISABLE_KEYRING=1` to skip it entirely.
+
+<a id="quickstart"></a>
 ## Quickstart
 
 ```bash
@@ -113,6 +162,64 @@ the same sections, numbers, and charts as the page, laid out for print. PDF expo
 WeasyPrint; it needs pango/cairo system libraries (the Docker image installs them, on
 macOS `brew install pango`). If they are missing the button is hidden and the route
 returns 503, so the app still runs.
+
+Docker is the recommended way to self-host: see [Self-hosting &amp; security](#self-hosting).
+
+<a id="configuration"></a>
+## Configuration
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| Provider key | via UI | — | Add/activate in **Settings → Provider**; stored in `settings.local.json`, not read from `.env` |
+| Base URL | via UI | OpenRouter | Per-key in **Settings → Provider**; blank resolves to `https://openrouter.ai/api/v1`. `ADTESTPRO_BASE_URL` env applies to the benchmark CLI only |
+| `OPENAI_API_KEY` | no | — | Used only by `benchmarks/evaluate.py` live runs and other direct `llm.shared_client` consumers |
+| `ADTESTPRO_MODEL` | no | `openai/gpt-4o-mini` | Primary model ID (vision-capable for extraction). Set in **Settings → Models** or via env; OpenRouter uses `vendor/model` ids |
+| `ADTESTPRO_MODELS` | no | — | Comma-separated pool rotated across personas during scoring (the debias hedge). Pick the tested checkboxes in **Settings → Models**, or via env |
+| `ADTESTPRO_IMAGE_MODEL` | no | primary model | Dedicated vision model for the single image-extraction call; must accept image inputs. Set in **Settings → Models** or via env |
+| `ADTESTPRO_MAX_CONCURRENCY` | no | `4` | Max concurrent provider calls |
+| `ADTESTPRO_TIMEOUT_S` | no | `60` | Per-call timeout (set 120+ for ~6k-token structured generations) |
+| `ADTESTPRO_PIPELINE_TIMEOUT_S` | no | `300` | Whole-run wall-clock budget |
+| `ALLOWED_ORIGINS` | no | `http://localhost:8000,…` | CORS allowlist |
+| `ADTESTPRO_LOG_LEVEL` | no | `INFO` | Terminal log level |
+| `ADTESTPRO_DATA_DIR` | no | repo root | Where `settings.local.json`, `preferences.json`, and `adtestpro.db` live. Docker sets `/data`, a named volume, so settings and history survive rebuilds |
+| `ADTESTPRO_DISABLE_KEYRING` | no | — | Set to `1` to skip the OS keychain entirely (headless/CI/locked keychains); secrets stay in the 0600 settings file |
+| `ADTESTPRO_REVISION` | no | — | Code revision stamped in receipts when git is unavailable (containers) |
+
+**Model config** — set in the **Settings** tab's **Models** section, or via env (UI
+values override env):
+
+```bash
+ADTESTPRO_MODEL=openai/gpt-4o-mini   # must be vision-capable
+ADTESTPRO_MODELS=openai/gpt-4o-mini,anthropic/claude-sonnet-5,deepseek/deepseek-v4-flash
+```
+
+<a id="api"></a>
+## API
+
+```bash
+curl -X POST http://localhost:8000/api/evaluations \
+  -F product_description="Reusable water bottle" \
+  -F campaign_objective="Test launch creative" \
+  -F age_min=25 -F age_max=40 \
+  -F location="Austin, USA" \
+  -F interests="running, coffee" \
+  -F pain_points="lack of time, plastic waste" \
+  -F category_familiarity=casual \
+  -F question_ids=attention,clarity \
+  -F persona_count=12 \
+  -F image=@ad.png
+```
+
+Returns a single `EvaluationResult`: `status`, `brief`, `personas`, `extraction`,
+`responses`, `scores.per_question` (mean, median, stdev, distribution, disagreement),
+`themes`, `recommendations`, `uncertainty`, and a full `trace` of provider calls.
+Optional `Idempotency-Key` header replays safely. Full contracts: `/openapi.json`,
+interactive docs at `/docs`.
+
+Cost: ~$0.05–0.15 per 12-persona × 3-question run, scaling linearly with panel size.
+
+<a id="self-hosting"></a>
+## Self-hosting &amp; security
 
 ### Docker
 
@@ -163,106 +270,7 @@ named volume (mounted at `/data`), so rebuilds don't reset your configuration. T
 evaluation form remembers your brief, panel size, and question choices between runs
 (the uploaded image is never saved); use **Clear saved inputs** to forget them.
 
-**Model config** — set in the **Settings** tab's **Models** section, or via env (UI
-values override env):
-
-```bash
-ADTESTPRO_MODEL=openai/gpt-4o-mini   # must be vision-capable
-ADTESTPRO_MODELS=openai/gpt-4o-mini,anthropic/claude-sonnet-5,deepseek/deepseek-v4-flash
-```
-
-## Configuration
-
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| Provider key | via UI | — | Add/activate in **Settings → Provider**; stored in `settings.local.json`, not read from `.env` |
-| Base URL | via UI | OpenRouter | Per-key in **Settings → Provider**; blank resolves to `https://openrouter.ai/api/v1`. `ADTESTPRO_BASE_URL` env applies to the benchmark CLI only |
-| `OPENAI_API_KEY` | no | — | Used only by `benchmarks/evaluate.py` live runs and other direct `llm.shared_client` consumers |
-| `ADTESTPRO_MODEL` | no | `openai/gpt-4o-mini` | Primary model ID (vision-capable for extraction). Set in **Settings → Models** or via env; OpenRouter uses `vendor/model` ids |
-| `ADTESTPRO_MODELS` | no | — | Comma-separated pool rotated across personas during scoring (the debias hedge). Pick the tested checkboxes in **Settings → Models**, or via env |
-| `ADTESTPRO_IMAGE_MODEL` | no | primary model | Dedicated vision model for the single image-extraction call; must accept image inputs. Set in **Settings → Models** or via env |
-| `ADTESTPRO_MAX_CONCURRENCY` | no | `4` | Max concurrent provider calls |
-| `ADTESTPRO_TIMEOUT_S` | no | `60` | Per-call timeout (set 120+ for ~6k-token structured generations) |
-| `ADTESTPRO_PIPELINE_TIMEOUT_S` | no | `300` | Whole-run wall-clock budget |
-| `ALLOWED_ORIGINS` | no | `http://localhost:8000,…` | CORS allowlist |
-| `ADTESTPRO_LOG_LEVEL` | no | `INFO` | Terminal log level |
-| `ADTESTPRO_DATA_DIR` | no | repo root | Where `settings.local.json`, `preferences.json`, and `adtestpro.db` live. Docker sets `/data`, a named volume, so settings and history survive rebuilds |
-| `ADTESTPRO_DISABLE_KEYRING` | no | — | Set to `1` to skip the OS keychain entirely (headless/CI/locked keychains); secrets stay in the 0600 settings file |
-| `ADTESTPRO_REVISION` | no | — | Code revision stamped in receipts when git is unavailable (containers) |
-
-## API
-
-```bash
-curl -X POST http://localhost:8000/api/evaluations \
-  -F product_description="Reusable water bottle" \
-  -F campaign_objective="Test launch creative" \
-  -F age_min=25 -F age_max=40 \
-  -F location="Austin, USA" \
-  -F interests="running, coffee" \
-  -F pain_points="lack of time, plastic waste" \
-  -F category_familiarity=casual \
-  -F question_ids=attention,clarity \
-  -F persona_count=12 \
-  -F image=@ad.png
-```
-
-Returns a single `EvaluationResult`: `status`, `brief`, `personas`, `extraction`,
-`responses`, `scores.per_question` (mean, median, stdev, distribution, disagreement),
-`themes`, `recommendations`, `uncertainty`, and a full `trace` of provider calls.
-Optional `Idempotency-Key` header replays safely. Full contracts: `/openapi.json`,
-interactive docs at `/docs`.
-
-Cost: ~$0.05–0.15 per 12-persona × 3-question run, scaling linearly with panel size.
-
-## How it works — Flash Poll (fixed-question panel)
-
-```mermaid
-flowchart TD
-    A0{"Settings · provider ready?<br/>(active key + Base URL)"}
-    A0 -->|"no"| S0["Settings page<br/>(add / edit / activate key)"]
-    S0 --> A0
-    A0 -->|"yes"| A["Brief + creative<br/>(form / API)"]
-    A --> B{"P1 · validate<br/>(pure Python)"}
-    B -->|"parse_brief, select_questions,<br/>verify_image"| C["P3 · build_coverage_matrix<br/>(pure Python)"]
-    C --> D["P3 · generate_personas<br/>LLM: personas + repair"]
-    D --> E{"P4 · validate_personas_deterministic<br/>(pure Python)"}
-    E -->|"fail"| D
-    E -->|"pass"| F["_llm_consistency_check<br/>LLM: consistency (advisory)"]
-    F --> G["E3 · extract_ad<br/>LLM: extraction (image model)"]
-    G --> H["S2 · collect_responses<br/>LLM: respond × N personas (parallel)"]
-    H --> I{"S3 · aggregate<br/>(pure Python)"}
-    I --> J["S4 · synthesize<br/>LLM: synthesize + repair"]
-    J --> K["S5 · critic<br/>LLM: critic (audit only)"]
-    K --> M["runs_store.record<br/>(SQLite + thumbnail)"]
-    M --> L["Report + receipts<br/>(scores frozen before J)"]
-
-    classDef llm fill:#e8edfb,stroke:#1e4bc8,color:#16181d;
-    classDef py fill:#e4f2e9,stroke:#14663c,color:#16181d;
-    classDef ui fill:#f3ecfb,stroke:#6b3fa0,color:#16181d;
-    class A0,S0 ui;
-    class D,F,G,H,J,K llm;
-    class B,C,E,I py;
-```
-
-Blue stages are bounded LLM calls (one repair pass each, fully traced); green stages
-are pure Python; purple stages are the Settings/provider gate. The run starts only
-when a stored key is active (`/ready`); the aggregation step freezes scores before
-synthesis and the critic run — the model can contextualize numbers but never move
-them. The consistency check is advisory-only (warns, never blocks); the respond
-fan-out fires N parallel calls (4-at-a-time), each tagged with its pool model.
-Every terminal run is then recorded to local SQLite for history.
-
-**Resilience.** Each LLM stage is capped at three provider calls: if the model rejects
-`json_schema`/`json_object`, the adapter drops the response format and still reserves one
-schema repair carrying the validation error. Slightly malformed extraction output is
-salvaged (a value without evidence is downgraded to `unknown` with a visible warning)
-rather than failing the whole run, and a failed image model is retried once on the
-primary model. Persona generation regenerates only for hard constraint failures — a
-missing specificity basis is a warning, and coverage fields are stamped from the slots.
-Keychain access is bounded so a locked or headless keychain never blocks startup — set
-`ADTESTPRO_DISABLE_KEYRING=1` to skip it entirely.
-
-## Settings & run history
+### Settings & run history
 
 - **Settings** (nav bar) — **Provider** and **Models** sections: manage named
   provider keys (**add / edit / activate / reveal / delete**), each with its own
@@ -281,10 +289,25 @@ Keychain access is bounded so a locked or headless keychain never blocks startup
   Leaving or closing the tab does not lose the run; it keeps going server-side and
   records on completion. A second submission is redirected (browser) or rejected
   with `409` (API). API runs set the same slot, so UI and API never run together.
-- Single-user assumption: settings and history are server-global. Concurrent
+- Single-user assumption: AdTestPro is self-hosted and single-user, with no
+  authentication layer; settings and history are server-global, so concurrent
   users would share them — multi-user isolation needs auth and is out of scope.
 
-## Docs & rigor
+### Security notes
+
+Never commit `.env` or `settings.local.json`. Provider keys are owned by the Settings
+UI: stored in `settings.local.json` (mode 0600) or, when enabled, the OS keychain — not
+read from the environment. The app never logs keys, prompts, images, or persona profiles
+— run logs carry IDs, stage timings, and token counts exclusively.
+
+### Procurement & licensing
+
+AdTestPro is **dual-licensed**: open source under **GPLv3**, or a **commercial
+license** (per-developer / team / organization) for proprietary use. See
+[License](#license) for the exact terms and contact details.
+
+<a id="benchmarks-rigor"></a>
+## Benchmarks &amp; rigor
 
 - `benchmarks/README.md` — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate
   thresholds, and what's blocked on human data
@@ -292,6 +315,7 @@ Keychain access is bounded so a locked or headless keychain never blocks startup
   + the generic-vs-specific persona ablation (`specificity --brief … --image …`)
 - 225 offline tests (`pytest tests/`) run the full pipeline on fixtures with zero network
 
+<a id="research-grounding"></a>
 ## Research grounding
 
 **Persona specificity.** Personas are made *decision-relevant* — concrete situation,
@@ -333,6 +357,7 @@ invalidate an otherwise good panel.
 
 </details>
 
+<a id="roadmap"></a>
 ## Roadmap
 
 | Capability | Status |
@@ -347,13 +372,7 @@ invalidate an otherwise good panel.
 | Flash-poll API endpoint | Planned — `POST /api/flash` returns scores without the UI, for integration into CI/CD or ad-builder pipelines |
 | Human-panel calibration for benchmark gates | **Blocked on human data** |
 
-## Security notes
-
-Never commit `.env` or `settings.local.json`. Provider keys are owned by the Settings
-UI: stored in `settings.local.json` (mode 0600) or, when enabled, the OS keychain — not
-read from the environment. The app never logs keys, prompts, images, or persona profiles
-— run logs carry IDs, stage timings, and token counts exclusively.
-
+<a id="team"></a>
 ## OpenCode development team
 
 This repository includes a project-local OpenCode team for bounded development work:
@@ -380,6 +399,7 @@ narrowly allowlisted.
 Issues and PRs welcome. Keep the project's honest-label tone: no inflated claims, and
 every new scoring behavior ships with offline tests.
 
+<a id="license"></a>
 ## License
 
 AdTestPro is **dual-licensed**:
@@ -390,5 +410,19 @@ AdTestPro is **dual-licensed**:
   applications where you keep your source private, including products you sell.
   Per-developer, team, and organization tiers are available at
   <https://adtestpro.com/license> or via support@adtestpro.com.
+
+<a id="cta"></a>
+## Start screening in minutes, not weeks
+
+Clone the repo, run the Quickstart, add a provider key in **Settings**, and test your
+next creative against a synthetic audience. It is open source and self-hosted, so you
+can try the whole workflow before committing to a human panel — or to a commercial
+license.
+
+<p align="center">
+  <a href="#quickstart"><strong>Get started →</strong></a> ·
+  <a href="examples/instantly-automated-outreach.pdf">Read a sample report</a> ·
+  <a href="https://github.com/AnanyaP-WDW/AdTestPro/stargazers">Leave a star</a>
+</p>
 
 Copyright (c) 2026 Ananya Pathak. All rights reserved.
