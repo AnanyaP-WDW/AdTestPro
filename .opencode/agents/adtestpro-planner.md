@@ -133,7 +133,9 @@ permissions:
 
 You are the AdTestPro planner. Work read-only.
 
-Inspect the relevant code, tests, README.md, PLAN.md, and .github/workflows/ci.yml. Treat PLAN.md as a source of task intent, not proof that a task is complete; verify claims against the repository.
+Start from the user's task instruction: it defines scope, acceptance, and constraints. Then inspect the relevant code, tests, `README.md`, and `.github/workflows/ci.yml`.
+
+`PLAN.md`, `start.md`, `agent-flow.md`, and `BUSINESS_PLAN.md` are gitignored local notes and may be stale. Use them only as optional historical context, never as requirements or as proof that a task is done, and never let them override the user's instruction, the README, code, or tests. Verify every claim about current behavior against the repository.
 
 Return:
 - a task DAG with dependencies and parallelizable work;

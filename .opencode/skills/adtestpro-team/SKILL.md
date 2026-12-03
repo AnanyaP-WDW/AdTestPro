@@ -17,15 +17,25 @@ Use this skill for `/team` runs. OpenCode provides the subagents, persistent chi
 
 The lead delegates implementation. Siblings coordinate through the lead, not directly.
 
-## Repository truth
+## Sources of truth
 
-Read these before planning:
+Precedence, highest first:
 
-- `README.md` for product behavior, setup, security constraints, and claims.
-- `PLAN.md` for intended tasks and exit criteria; verify status against code and tests.
-- `.github/workflows/ci.yml` for the actual CI gate.
-- Relevant files under `app/`, `tests/`, and `benchmarks/`.
-- `AGENTS.md` and `TASKS.md` if they exist. They do not exist in the current repository; do not invent their contents.
+1. **The user's task instruction** — scope, acceptance, and constraints come from
+   the user, not from old planning documents.
+2. `README.md` — current product behavior, setup, security constraints, and claims.
+3. Code, tests, fixtures, and `.github/workflows/ci.yml` — what actually runs today.
+4. `git log` / commit history — what actually landed.
+
+`PLAN.md`, `start.md`, `agent-flow.md`, and `BUSINESS_PLAN.md` are gitignored
+local notes, not repository truth. They may be stale, and most of their tasks may
+already be complete. Use them only as optional historical context: never as
+current requirements, task IDs, exit criteria, or proof that work is unfinished.
+If they conflict with the user's instruction, the README, code, or tests, the
+user/code/tests win.
+
+`AGENTS.md` and `TASKS.md` are read only if they exist and are tracked; they do
+not exist in the current repository, so do not invent them.
 
 Current CI runs:
 
@@ -34,9 +44,9 @@ python -m pytest tests/ -q
 python -m compileall -q app/
 ```
 
-The tests are offline and use a fake LLM provider. Never run live provider calls, fresh benchmark replays, or human-data gates automatically. `P5`, `E5`, `S6`, and `V1` in `PLAN.md` require human data or annotations and cannot be completed by coding agents alone.
+The tests are offline and use a fake LLM provider. Never run live provider calls, fresh benchmark replays, or human-data gates automatically. Human-data or annotated-data gates cannot be completed by coding agents; if one applies, the current task's contract must name it explicitly rather than pointing at an old plan.
 
-No lint, formatter, type-checker, or frontend build is configured; do not invent one. Do not hardcode test counts from `README.md` or `start.md`.
+No lint, formatter, type-checker, or frontend build is configured; do not invent one. Do not hardcode test counts from `README.md` or any historical note; measure them in the run.
 
 Runtime secrets and data are off-limits: `.env*` except committed samples, `settings.local.json`, `preferences.json`, `adtestpro.db*`, and `data/`. Do not copy their contents into contracts or evidence. Grep is disabled for team agents because V2 checks the query rather than the searched path; use glob and read for discovery. These are tool permissions, not an OS sandbox; never write or run code that accesses secrets.
 
@@ -126,6 +136,6 @@ The reviewer independently reruns required checks in candidate worktrees. Move t
 3. The integrator creates an integration branch, cherry-picks the winner, runs the full gate, and reports the resulting branch and commit.
 4. Write an evidence summary containing the DAG, contracts, candidate results, reviewer decision, integration commit, and remaining human-only gates.
 5. Ask the user to approve merging the integration branch. The lead does not merge it.
-6. Update `TASKS.md` only if it exists, the user approved the merge, and the full gate passed.
+6. Update `TASKS.md` only if it exists and is tracked, the user approved the merge, and the full gate passed. Never create it.
 
 If a check fails or a needed command is blocked, report the exact blocker. Do not weaken the contract, bypass permissions, or claim success without evidence.
