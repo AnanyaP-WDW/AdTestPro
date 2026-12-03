@@ -27,6 +27,14 @@
 </p>
 
 <p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.es-ES.md">Español</a> ·
+  <a href="README.pt-BR.md">Português (Brasil)</a> ·
+  <a href="README.de.md">Deutsch</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
   <a href="#see-it-in-action"><strong>Verlo en acción</strong></a> ·
   <a href="#quickstart"><strong>Inicio rápido</strong></a> ·
   <a href="#license"><strong>Licencia</strong></a>
