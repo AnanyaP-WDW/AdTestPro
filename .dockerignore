@@ -1,6 +1,5 @@
-# Bound the build context: no VCS, worktrees, envs, runtime data, or secrets.
+# Bound the build context: no VCS, envs, runtime data, or secrets.
 .git
-.adtestpro-team
 venv
 .venv
 __pycache__
@@ -16,6 +15,7 @@ benchmarks
 examples
 docs
 *.md
-# Runtime only needs assets/logo.svg; keep README screenshots out of the image.
-assets/*.png
+# Runtime only needs assets/logo.svg; keep README screenshots and banners out of the image.
+assets/*
+!assets/logo.svg
 .DS_Store

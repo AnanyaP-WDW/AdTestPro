@@ -38,7 +38,7 @@ def _cors_origins() -> list[str]:
 
 
 _origins = _cors_origins()
-# ponytail: wildcard + credentials is unsafe; drop credentials when wildcard is used.
+# Wildcard origins with credentials is unsafe; drop credentials when wildcard is used.
 _allow_credentials = "*" not in _origins
 
 app.add_middleware(
