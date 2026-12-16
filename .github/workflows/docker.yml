@@ -48,7 +48,7 @@ jobs:
           labels: |
             ${{ steps.meta.outputs.labels }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.description=Synthetic focus groups for ad creatives — self-hosted, evidence-linked screening
+            org.opencontainers.image.description=Synthetic testing for ad creatives — self-hosted, evidence-linked screening
             org.opencontainers.image.licenses=GPL-3.0-only
           build-args: |
             ADTESTPRO_REVISION=${{ github.sha }}

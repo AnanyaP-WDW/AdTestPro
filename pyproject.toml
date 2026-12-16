@@ -1,7 +1,7 @@
 [project]
 name = "adtestpro"
 version = "2.0.0"
-description = "Synthetic focus groups for ad creatives — self-hosted, evidence-linked creative screening."
+description = "Synthetic testing for ad creatives — self-hosted, evidence-linked creative screening."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

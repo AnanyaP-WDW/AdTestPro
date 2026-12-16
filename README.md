@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-    <img src="assets/banner-light.svg" alt="AdTestPro — synthetic focus groups for ad creatives" width="100%">
+    <img src="assets/banner-light.svg" alt="AdTestPro — synthetic testing for ad creatives" width="100%">
   </picture>
 </p>
 
 <h1 align="center">AdTestPro</h1>
 
 <p align="center">
-  <strong>Synthetic focus groups for ad creatives — a fast, honest screening signal
+  <strong>Synthetic testing for ad creatives — a fast, honest screening signal
   before you commission human research.</strong>
 </p>
 
@@ -253,7 +253,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **233 offline tests** (`python -m pytest tests/ -q`) exercise the entire pipeline, API, security boundary, report views, and PDF export with zero network access
+- **235 offline tests** (`python -m pytest tests/ -q`) exercise the entire pipeline, API, security boundary, report views, and PDF export with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding

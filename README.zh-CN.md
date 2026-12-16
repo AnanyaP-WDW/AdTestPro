@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-    <img src="assets/banner-light.svg" alt="AdTestPro — 面向广告创意的合成焦点小组" width="100%">
+    <img src="assets/banner-light.svg" alt="AdTestPro — 面向广告创意的合成测试" width="100%">
   </picture>
 </p>
 
 <h1 align="center">AdTestPro</h1>
 
 <p align="center">
-  <strong>面向广告创意的合成焦点小组 — 在投入真人调研之前，快速获得诚实、可追溯的创意初筛信号。</strong>
+  <strong>面向广告创意的合成测试 — 在投入真人调研之前，快速获得诚实、可追溯的创意初筛信号。</strong>
 </p>
 
 <p align="center">
@@ -204,7 +204,7 @@ curl -X POST http://localhost:8000/api/evaluations \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 评测协议及真人数据门槛
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — 指标计算、逐比特一致的缓存回放（`replay-cached`）、稳定性检测（`replay-fresh`）与角色细粒度消融实验（`specificity`）
-- **233 项离线测试**（`python -m pytest tests/ -q`）零网络覆盖完整流水线、API、安全边界、报告视图和 PDF 导出
+- **235 项离线测试**（`python -m pytest tests/ -q`）零网络覆盖完整流水线、API、安全边界、报告视图和 PDF 导出
 
 <a id="research-grounding"></a>
 ## 研究依据

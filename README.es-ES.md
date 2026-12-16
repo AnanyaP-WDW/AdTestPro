@@ -1,14 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-    <img src="assets/banner-light.svg" alt="AdTestPro — grupos focales sintéticos para creatividades publicitarias" width="100%">
+    <img src="assets/banner-light.svg" alt="AdTestPro — pruebas sintéticas para creatividades publicitarias" width="100%">
   </picture>
 </p>
 
 <h1 align="center">AdTestPro</h1>
 
 <p align="center">
-  <strong>Grupos focales sintéticos para creatividades publicitarias — una señal de filtrado
+  <strong>Pruebas sintéticas para creatividades publicitarias — una señal de filtrado
   rápida y honesta antes de encargar investigación con humanos.</strong>
 </p>
 
@@ -216,7 +216,7 @@ Devuelve un único `EvaluationResult` JSON con puntuaciones, temas, recomendacio
 
 - [`benchmarks/README.md`](benchmarks/README.md) — protocolos PersonaBench / AdExtract-60 / AdScore-24 y umbrales bloqueados por datos humanos
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — métricas, repetición en caché idéntica bit a bit (`replay-cached`), estabilidad (`replay-fresh`) y ablación de especificidad (`specificity`)
-- **233 pruebas offline** (`python -m pytest tests/ -q`) ejecutan todo el pipeline, API, seguridad, informes y PDF sin red
+- **235 pruebas offline** (`python -m pytest tests/ -q`) ejecutan todo el pipeline, API, seguridad, informes y PDF sin red
 
 <a id="research-grounding"></a>
 ## Base de investigación
