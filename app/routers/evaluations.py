@@ -8,9 +8,15 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Form, Header, Request, UploadFile
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from app.core.active import ACTIVE, consume_task_error, new_run_id
-from app.core.models import EvaluationResult
+from app.core.models import (
+    EvaluationResult,
+    MAX_PROBE_TURNS,
+    ProbeRequest,
+    ProbeResponse,
+)
 from app.core.pipeline import (
     BriefInvalid,
     ImageInvalid,
@@ -22,7 +28,10 @@ from app.core.pipeline import (
     select_questions,
 )
 from app.core.llm import LLMError
+from app.core.probe import PersonaNotFound, find_persona, probe_persona
 from app.core import runs as runs_store
+from app.core.runs import RunRecordError
+from app.core.settings import ProviderSettings
 
 router = APIRouter(prefix="/api", tags=["evaluations"])
 
@@ -141,3 +150,48 @@ async def create_evaluation(
         while len(_IDEMPOTENT_RESULTS) > MAX_IDEMPOTENT_RESULTS:
             _IDEMPOTENT_RESULTS.pop(next(iter(_IDEMPOTENT_RESULTS)))
     return JSONResponse(content=body)
+
+
+@router.post("/runs/{evaluation_id}/probe", response_model=ProbeResponse)
+async def probe_run_persona(request: Request, evaluation_id: str, body: ProbeRequest):
+    """Bounded, non-sycophantic follow-up with one persona from a stored run."""
+    prior_user_turns = sum(1 for t in body.history if t.role == "user")
+    if prior_user_turns >= MAX_PROBE_TURNS:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": f"probe turn limit reached ({MAX_PROBE_TURNS} max)"},
+        )
+    try:
+        row = runs_store.get_run(evaluation_id)
+        result = EvaluationResult.model_validate(row["result"])
+    except (RunRecordError, ValidationError):
+        return JSONResponse(status_code=404, content={"detail": "run not found"})
+    try:
+        find_persona(result, body.persona_id)
+    except PersonaNotFound:
+        return JSONResponse(status_code=404, content={"detail": "persona not found"})
+
+    client = getattr(request.app.state, "llm_client", None)
+    settings = getattr(request.app.state, "provider_settings", None) or ProviderSettings()
+    if client is None and not settings.is_configured:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "provider not configured — add an API key in Settings"},
+        )
+    try:
+        reply, used_model = await probe_persona(
+            result, body.persona_id, body.message, body.history, client=client
+        )
+    except LLMError:
+        return JSONResponse(status_code=502, content={"detail": "evaluation provider unavailable"})
+
+    turn_num = prior_user_turns + 1
+    return ProbeResponse(
+        reply=reply.reply,
+        cited_evidence_ids=reply.cited_evidence_ids,
+        persona_driver=reply.persona_driver,
+        stance_shift=reply.stance_shift,
+        turn_number=turn_num,
+        turns_remaining=MAX_PROBE_TURNS - turn_num,
+        model=used_model,
+    )

@@ -18,7 +18,7 @@
 
   /* ------------------------------------------------- form behaviors */
   var form = document.getElementById("eval-form");
-  if (!form) return;
+  if (form) {
 
   var fileInput = document.getElementById("image");
   var preview = document.getElementById("image-preview");
@@ -285,6 +285,279 @@
       }, 1000);
     }
   });
+  } /* end if (form) */
+
+  /* ----------------------------------------- bounded persona probe */
+  var probeDataEl = document.getElementById("probe-data");
+  var probeDrawer = document.getElementById("probe-drawer");
+  var probeBackdrop = document.getElementById("probe-backdrop");
+  if (probeDataEl && probeDrawer && probeBackdrop) {
+    var probeData = null;
+    try { probeData = JSON.parse(probeDataEl.textContent || "{}"); } catch (e) { probeData = null; }
+    if (probeData && probeData.personas) {
+      var probeTitle = document.getElementById("probe-title");
+      var probeMeta = document.getElementById("probe-meta");
+      var probeContext = document.getElementById("probe-context");
+      var probeThread = document.getElementById("probe-thread");
+      var probeForm = document.getElementById("probe-form");
+      var probeInput = document.getElementById("probe-input");
+      var probeSend = document.getElementById("probe-send");
+      var probeTurns = document.getElementById("probe-turns");
+      var probeError = document.getElementById("probe-error");
+      var probeClose = document.getElementById("probe-close");
+      var probeStarters = document.getElementById("probe-starters");
+      var maxTurns = probeData.max_turns || 5;
+      var sessions = {};
+      var currentId = null;
+      var lastTrigger = null;
+      var busy = false;
+
+      var shiftLabels = {
+        unchanged: "Stance unchanged",
+        slightly_more_open: "Slightly more open",
+        more_skeptical: "More skeptical"
+      };
+
+      function getSession(pid) {
+        if (!sessions[pid]) sessions[pid] = { history: [], entries: [] };
+        return sessions[pid];
+      }
+
+      function userTurnCount(sess) {
+        var n = 0;
+        for (var i = 0; i < sess.history.length; i++) {
+          if (sess.history[i].role === "user") n++;
+        }
+        return n;
+      }
+
+      function setProbeError(msg) {
+        if (!probeError) return;
+        probeError.textContent = msg || "";
+        probeError.hidden = !msg;
+      }
+
+      function renderContext(p) {
+        probeContext.innerHTML = "";
+        if (p.answers && p.answers.length) {
+          var row = document.createElement("div");
+          row.className = "probe-scores";
+          p.answers.forEach(function (a) {
+            var chip = document.createElement("span");
+            chip.className = "chip" + (a.rating !== null && a.rating <= 2 ? " chip--warn" : "");
+            chip.textContent = a.label + ": " + (a.rating === null ? "NEI" : a.rating + "/5");
+            row.appendChild(chip);
+          });
+          probeContext.appendChild(row);
+        }
+        if (p.objections && p.objections.length) {
+          var obj = document.createElement("p");
+          obj.className = "small";
+          var b1 = document.createElement("strong");
+          b1.textContent = "Objections: ";
+          obj.appendChild(b1);
+          obj.appendChild(document.createTextNode(p.objections.join("; ")));
+          probeContext.appendChild(obj);
+        }
+        if (p.proof_needs && p.proof_needs.length) {
+          var pf = document.createElement("p");
+          pf.className = "small";
+          var b2 = document.createElement("strong");
+          b2.textContent = "Proof needs: ";
+          pf.appendChild(b2);
+          pf.appendChild(document.createTextNode(p.proof_needs.join("; ")));
+          probeContext.appendChild(pf);
+        }
+      }
+
+      function renderThread(pid) {
+        var sess = getSession(pid);
+        probeThread.innerHTML = "";
+        if (!sess.entries.length) {
+          var empty = document.createElement("p");
+          empty.className = "small muted probe-empty";
+          empty.textContent = "Pick a diagnostic prompt above or ask why this buyer scored the ad the way they did.";
+          probeThread.appendChild(empty);
+        } else {
+          sess.entries.forEach(function (item) {
+            var box = document.createElement("div");
+            box.className = "probe-msg probe-msg--" + item.role;
+            var body = document.createElement("p");
+            body.textContent = item.content;
+            box.appendChild(body);
+            if (item.role === "persona") {
+              var meta = document.createElement("div");
+              meta.className = "probe-msg__meta";
+              if (item.persona_driver) {
+                var drv = document.createElement("span");
+                drv.textContent = "Driven by: " + item.persona_driver;
+                meta.appendChild(drv);
+              }
+              if (item.stance_shift) {
+                var sh = document.createElement("span");
+                sh.className = "chip";
+                sh.textContent = shiftLabels[item.stance_shift] || item.stance_shift;
+                meta.appendChild(sh);
+              }
+              if (item.cited_evidence_ids && item.cited_evidence_ids.length) {
+                item.cited_evidence_ids.forEach(function (eid) {
+                  var a = document.createElement("a");
+                  a.className = "ref";
+                  a.href = "#obs-" + eid;
+                  a.textContent = eid;
+                  a.addEventListener("click", function () { closeProbe(); });
+                  meta.appendChild(a);
+                });
+              }
+              if (meta.childNodes.length) box.appendChild(meta);
+            }
+            probeThread.appendChild(box);
+          });
+        }
+        probeThread.scrollTop = probeThread.scrollHeight;
+        syncControls(pid);
+      }
+
+      function syncControls(pid) {
+        var used = userTurnCount(getSession(pid));
+        var exhausted = used >= maxTurns;
+        var blocked = !probeData.ready || exhausted || busy;
+        probeTurns.textContent = exhausted
+          ? used + " of " + maxTurns + " turns — limit reached (re-run to test a revised creative)"
+          : used + " of " + maxTurns + " turns";
+        probeInput.disabled = blocked;
+        probeSend.disabled = blocked;
+        if (probeStarters) {
+          probeStarters.querySelectorAll("button").forEach(function (btn) {
+            btn.disabled = blocked;
+          });
+        }
+        if (!probeData.ready) {
+          setProbeError("Provider not configured — add an API key in Settings to probe personas.");
+        }
+      }
+
+      function openProbe(pid, trigger) {
+        var p = probeData.personas[pid];
+        if (!p) return;
+        currentId = pid;
+        lastTrigger = trigger || document.activeElement;
+        probeTitle.textContent = p.id + " · " + p.segment;
+        var bits = [p.stance];
+        if (p.price_sensitivity) bits.push(p.price_sensitivity + " price sensitivity");
+        if (p.category_familiarity) bits.push(p.category_familiarity + " familiarity");
+        if (p.mean !== null && p.mean !== undefined) bits.push("mean " + Number(p.mean).toFixed(2));
+        probeMeta.textContent = bits.join(" · ");
+        setProbeError("");
+        renderContext(p);
+        renderThread(pid);
+        probeBackdrop.hidden = false;
+        probeDrawer.hidden = false;
+        document.body.classList.add("has-probe-open");
+        if (!probeInput.disabled) probeInput.focus();
+        else if (probeClose) probeClose.focus();
+      }
+
+      function closeProbe() {
+        probeDrawer.hidden = true;
+        probeBackdrop.hidden = true;
+        document.body.classList.remove("has-probe-open");
+        if (lastTrigger && typeof lastTrigger.focus === "function") lastTrigger.focus();
+      }
+
+      function sendProbe(text) {
+        if (!currentId || busy) return;
+        var msg = (text || "").trim();
+        if (!msg) return;
+        var pid = currentId;
+        var sess = getSession(pid);
+        if (userTurnCount(sess) >= maxTurns) return;
+
+        busy = true;
+        setProbeError("");
+        var prior = sess.history.slice();
+        sess.entries.push({ role: "user", content: msg });
+        sess.entries.push({ role: "pending", content: "Thinking in character…" });
+        probeInput.value = "";
+        renderThread(pid);
+
+        fetch("/api/runs/" + encodeURIComponent(probeData.evaluation_id) + "/probe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ persona_id: pid, message: msg, history: prior })
+        })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (data) {
+              if (!r.ok) throw new Error(data.detail || "Probe failed (" + r.status + ")");
+              return data;
+            });
+          })
+          .then(function (data) {
+            sess.entries.pop();
+            sess.history.push({ role: "user", content: msg });
+            sess.history.push({ role: "persona", content: data.reply });
+            sess.entries.push({
+              role: "persona",
+              content: data.reply,
+              persona_driver: data.persona_driver,
+              stance_shift: data.stance_shift,
+              cited_evidence_ids: data.cited_evidence_ids || []
+            });
+          })
+          .catch(function (err) {
+            sess.entries.pop();
+            sess.entries.pop();
+            probeInput.value = msg;
+            setProbeError(err.message || "Could not reach the provider.");
+          })
+          .finally(function () {
+            busy = false;
+            if (currentId === pid) renderThread(pid);
+          });
+      }
+
+      document.querySelectorAll("[data-probe-persona]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          openProbe(btn.getAttribute("data-probe-persona"), btn);
+        });
+      });
+
+      if (probeStarters) {
+        probeStarters.querySelectorAll("[data-probe-prompt]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            sendProbe(btn.getAttribute("data-probe-prompt"));
+          });
+        });
+        probeStarters.querySelectorAll("[data-probe-prefill]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var tpl = btn.getAttribute("data-probe-prefill") || "";
+            probeInput.value = tpl;
+            probeInput.focus();
+            var idx = tpl.indexOf('""');
+            if (idx !== -1 && probeInput.setSelectionRange) {
+              probeInput.setSelectionRange(idx + 1, idx + 1);
+            }
+          });
+        });
+      }
+
+      probeForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        sendProbe(probeInput.value);
+      });
+      probeInput.addEventListener("keydown", function (e) {
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+          e.preventDefault();
+          sendProbe(probeInput.value);
+        }
+      });
+      if (probeClose) probeClose.addEventListener("click", closeProbe);
+      probeBackdrop.addEventListener("click", closeProbe);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && !probeDrawer.hidden) closeProbe();
+      });
+    }
+  }
 
   /* A restored back/forward-cache page can show a stale form or pending state.
      Ask the server instead: while a run is active it redirects to the live view. */

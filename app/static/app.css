@@ -585,6 +585,103 @@ details.disclosure__body { padding: 14px 16px; }
 
 .warnings-list { margin: 8px 0 0 18px; padding: 0; font-size: 12px; }
 
+/* ------------------------------------------- buyer-fit & friction */
+.fit-summary__head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+}
+.fit-takeaways { margin: 8px 0 0 18px; padding: 0; font-size: 13px; display: grid; gap: 6px; }
+.leak-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.leak-list { margin: 4px 0 0 18px; padding: 0; font-size: 12px; display: grid; gap: 5px; }
+
+button.ref--persona {
+  border: 1px solid transparent; cursor: pointer; font-weight: 600;
+}
+button.ref--persona:hover { border-color: var(--accent); text-decoration: none; }
+
+button.heatmap__row--btn {
+  background: none; border: 0; padding: 2px 4px; margin: -2px -4px;
+  font: inherit; color: var(--accent); text-align: left; cursor: pointer;
+  border-radius: 4px;
+}
+button.heatmap__row--btn:hover { background: var(--accent-soft); text-decoration: underline; }
+
+.chip--warn { background: var(--warn-bg); color: var(--warn-ink); border-color: var(--warn-border); }
+
+/* ------------------------------------------- bounded persona probe */
+body.has-probe-open { overflow: hidden; }
+.probe-backdrop {
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(15, 17, 21, 0.55);
+}
+.probe-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 90;
+  width: min(460px, 100vw);
+  background: var(--surface); border-left: 1px solid var(--border-strong);
+  display: flex; flex-direction: column;
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.18);
+}
+.probe-drawer[hidden], .probe-backdrop[hidden] { display: none; }
+.probe-drawer__head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 16px 18px 12px; border-bottom: 1px solid var(--border);
+}
+.probe-drawer__title { font-size: 16px; font-weight: 700; margin-top: 2px; }
+.probe-banner {
+  padding: 10px 18px; font-size: 12px;
+  background: var(--warn-bg); color: var(--warn-ink);
+  border-bottom: 1px solid var(--warn-border);
+}
+.probe-context {
+  padding: 12px 18px; border-bottom: 1px solid var(--border);
+  background: var(--canvas); display: grid; gap: 6px;
+}
+.probe-scores { display: flex; flex-wrap: wrap; gap: 6px; }
+.probe-starters {
+  padding: 10px 18px; border-bottom: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.probe-starter {
+  padding: 5px 10px; font-size: 12px; font-weight: 500;
+  border-radius: 999px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--ink-2); cursor: pointer;
+}
+.probe-starter:hover:not([disabled]) { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.probe-starter[disabled] { opacity: 0.5; cursor: not-allowed; }
+.probe-thread {
+  flex: 1; overflow-y: auto; padding: 14px 18px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.probe-empty { text-align: center; margin: auto 0; }
+.probe-msg {
+  max-width: 92%; padding: 10px 12px; border-radius: var(--radius);
+  font-size: 13px; line-height: 1.45;
+}
+.probe-msg--user {
+  align-self: flex-end; background: var(--accent); color: var(--accent-ink);
+}
+.probe-msg--persona {
+  align-self: flex-start; background: var(--surface-2); color: var(--ink);
+  border: 1px solid var(--border);
+}
+.probe-msg--pending {
+  align-self: flex-start; background: var(--surface-2); color: var(--ink-3);
+  font-style: italic;
+}
+.probe-msg__meta {
+  margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--ink-3);
+}
+.probe-form {
+  padding: 12px 18px 16px; border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.probe-input { min-height: 58px; font-size: 13px; }
+.probe-form__foot {
+  margin-top: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+
 @media (max-width: 480px) {
   .shell-header__bar, main, .page-header, .shell-footer { padding-left: 14px; padding-right: 14px; }
   .ctx-kv { grid-template-columns: 110px 1fr; }
