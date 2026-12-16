@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest an improvement or new capability for AdTestPro
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AdTestPro aims to stay honest, evidence-linked, and self-hostable. Tell us about the workflow you want to unlock.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What job are you trying to do, and where does AdTestPro fall short today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+      description: Any workarounds or alternative designs you considered.
