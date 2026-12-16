@@ -127,6 +127,11 @@ def _with_timeout(fn, default=None, timeout_s: Optional[float] = None):
     return box.get("v", default)
 
 
+def keyring_disabled() -> bool:
+    """True when OS keychain access is disabled by env or headless Linux."""
+    return _keyring_disabled()
+
+
 def keyring_available() -> bool:
     """True when a working OS keychain backend is importable and usable."""
     if _keyring_disabled():

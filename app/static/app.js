@@ -108,6 +108,41 @@
   form.addEventListener("change", updateSummary);
   updateSummary();
 
+  /* one-click sample brief for fast first-run exploration */
+  var sampleBtn = document.getElementById("load-sample-btn");
+  if (sampleBtn) {
+    sampleBtn.addEventListener("click", function () {
+      var sample = {
+        creative_kind: "image",
+        campaign_objective: "Drive free-trial signups from paid social ads",
+        product_description: "Cold-brew coffee concentrate delivered monthly in recyclable glass bottles; makes 16 iced coffees in 10 seconds with zero brewing equipment.",
+        age_min: "25",
+        age_max: "40",
+        location: "Austin, Texas, USA",
+        interests: "specialty coffee, remote work, fitness, sustainability",
+        pain_points: "expensive daily cafe runs, rushed mornings, watery instant coffee",
+        category_familiarity: "regular",
+        price_sensitivity: "medium",
+        brand_familiarity: "unaware",
+        gender_constraint: "",
+        persona_count: "12"
+      };
+      Object.keys(sample).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.value = sample[id];
+      });
+      var sampleQs = { attention: true, clarity: true, relevance: true, credibility: true };
+      boxes.forEach(function (b) { b.checked = !!sampleQs[b.value]; });
+      form.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      if (errorBox) errorBox.hidden = true;
+      updateSummary();
+      if (fileInput && !fileInput.files.length) {
+        setFileNotice("Sample brief loaded — attach any PNG or JPEG creative to run.");
+        fileInput.focus();
+      }
+    });
+  }
+
   /* field errors */
   function setFieldError(control, msg) {
     control.setAttribute("aria-invalid", "true");

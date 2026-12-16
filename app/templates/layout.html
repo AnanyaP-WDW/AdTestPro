@@ -6,6 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}AdTestPro{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
     <script>
         /* Pre-paint theme from saved choice or OS preference (avoids flash). */
         try {
@@ -23,7 +24,7 @@
 <header class="shell-header">
     <div class="shell-header__bar">
         <a href="/" class="brand" aria-label="AdTestPro home">
-            <span class="brand__mark" aria-hidden="true">A</span>
+            <img src="/static/logo.svg" class="brand__mark" alt="" width="24" height="24" aria-hidden="true">
             <span class="brand__name">AdTestPro</span>
             <span class="brand__tag">Creative screening</span>
         </a>
@@ -37,9 +38,9 @@
             {% if ready %}
             <span class="readiness readiness--ok" role="status"><span class="readiness__dot" aria-hidden="true"></span>Provider ready</span>
             {% else %}
-            <span class="readiness" role="status"
-                  title="Missing: {{ (ready_missing if ready_missing else ['Provider API key'])|join(', ') }}">
-                <span class="readiness__dot" aria-hidden="true"></span>Not configured</span>
+            <a href="/settings" class="readiness readiness--link" role="status"
+               title="Missing: {{ (ready_missing if ready_missing else ['Provider API key'])|join(', ') }} — click to configure">
+                <span class="readiness__dot" aria-hidden="true"></span>Not configured</a>
             {% endif %}
             <button type="button" id="theme-toggle" aria-pressed="false" aria-label="Toggle dark mode" class="theme-toggle">◐</button>
         </div>
@@ -56,7 +57,8 @@
     {% block content %}{% endblock %}
 </main>
 <footer class="shell-footer">
-    Experimental creative-screening signal — not a replacement for human research. No CTR, sales, or causal-lift claims.
+    <span>Experimental creative-screening signal — not a replacement for human research. No CTR, sales, or causal-lift claims.</span>
+    <span class="shell-footer__links"><a href="https://github.com/AnanyaP-WDW/AdTestPro" target="_blank" rel="noopener noreferrer">GitHub</a> · GPLv3 / Commercial</span>
 </footer>
 </body>
 </html>

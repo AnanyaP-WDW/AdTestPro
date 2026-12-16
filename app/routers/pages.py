@@ -279,7 +279,7 @@ async def evaluate_page(
     try:
         result, thumb_uri, recorded = await asyncio.shield(task)
     except Exception:
-        # ponytail: safe error page, never raw tracebacks outward.
+        # Safe error page: never expose raw tracebacks outward.
         return tpl.TemplateResponse(request, "results.html",
                                     {"error": "Evaluation failed. Check inputs and retry.",
                                      "result": None, "ready": _readiness(request)[0],
@@ -287,7 +287,7 @@ async def evaluate_page(
     ctx = {
         "error": None, "ready": _readiness(request)[0], "nav": "evaluate",
         **_results_ctx(result, qids, thumb_uri, persona_count,
-                       pdf_available=recorded is not None),
+                       pdf_available=(recorded is not None and engine_available())),
     }
     return tpl.TemplateResponse(request, "results.html", ctx)
 
@@ -306,7 +306,7 @@ def _settings_ctx(request: Request, *, saved: bool = False,
                   editing_key_id: Optional[str] = None,
                   edit_form: Optional[dict] = None) -> dict:
     from app.core.settings import (  # local: avoid import churn
-        SUPPORTED_POOL_MODELS, VENDOR_NAMES, keyring_available, mask_key,
+        SUPPORTED_POOL_MODELS, VENDOR_NAMES, keyring_available, keyring_disabled, mask_key,
     )
 
     ready, missing = _readiness(request)
@@ -339,7 +339,9 @@ def _settings_ctx(request: Request, *, saved: bool = False,
         "revealed_key_id": revealed_key_id or "", "revealed_key_value": revealed_value,
         "key_form": key_form or {},
         "editing_key_id": editing_key_id or "", "edit_form": edit_form or {},
-        "keyring_available": keyring_available(), "keyring_enabled": cur.keyring_enabled,
+        "keyring_available": keyring_available(),
+        "keyring_disabled": keyring_disabled(),
+        "keyring_enabled": cur.keyring_enabled,
         "supported_pool_models": SUPPORTED_POOL_MODELS, "vendor_names": VENDOR_NAMES,
         "selected_pool_models": selected, "pool_warning": pool_warning,
         "provider_warnings": mismatch_warnings(cur),
@@ -523,7 +525,7 @@ async def save_settings_page(
                                                       pool_warning=pool_warning),
                                         status_code=422)
         ok, msg = probe_connection(active.key, active.base_url, 10.0,
-                                   cur.effective_model())
+                                   new.effective_model())
         return tpl.TemplateResponse(request, "settings.html",
                                     _settings_ctx(request, probe_result=(ok, msg), values=values,
                                                   selected=selected, pool_warning=pool_warning))
