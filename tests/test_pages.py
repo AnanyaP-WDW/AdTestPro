@@ -406,3 +406,40 @@ def test_every_terminal_status_renders_safely():
         assert 'data-status="budget_exhausted"' in r.text
     finally:
         del os.environ["ADTESTPRO_PIPELINE_TIMEOUT_S"]
+
+
+def test_shell_serves_vector_logo_favicon_and_clickable_setup_pill(monkeypatch):
+    from app.core.settings import ProviderSettings
+
+    monkeypatch.setattr(app.state, "provider_settings", ProviderSettings(), raising=False)
+    c = TestClient(app)
+    logo = c.get("/static/logo.svg")
+    assert logo.status_code == 200 and "<svg" in logo.text
+    home = c.get("/").text
+    assert 'rel="icon"' in home and '/static/logo.svg' in home
+    assert 'href="/settings" class="readiness readiness--link"' in home
+    assert 'id="load-sample-btn"' in home
+
+
+def test_fresh_evaluation_hides_pdf_button_when_weasyprint_unavailable(monkeypatch):
+    from app.routers import pages as pages_mod
+
+    monkeypatch.setattr(pages_mod, "engine_available", lambda: False)
+    app.state.llm_client = full_fake()
+    try:
+        c = TestClient(app)
+        r = c.post("/evaluate", data=dict(FORM, question_ids="clarity"), files=_files())
+        assert r.status_code == 200
+        assert "Download PDF report" not in r.text
+    finally:
+        app.state.llm_client = None
+
+
+def test_bundled_sample_ad_is_served_and_passes_image_verification():
+    from app.core.media import verify_image
+
+    c = TestClient(app)
+    r = c.get("/static/sample-ad.jpg")
+    assert r.status_code == 200
+    content, mime, checksum = verify_image(r.content, "sample-ad.jpg", "image/jpeg")
+    assert mime == "image/jpeg" and checksum.startswith("sha256:") and len(content) > 0

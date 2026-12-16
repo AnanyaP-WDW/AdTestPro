@@ -401,7 +401,7 @@ async def generate_personas(
 ) -> PersonaSet:
     """Chunked low-temperature calls fill coverage slots; one correction pass max (P3/P4).
 
-    ponytail: chunks of 12 keep every generation call far below output-token limits
+    Chunks of 12 keep every generation call far below output-token limits
     (single-call 25-persona JSON truncates at 12k+ tokens under verbose drift) and
     run in parallel, so wall time stays flat-ish for larger panels.
     """
@@ -880,7 +880,7 @@ async def critic(
 
 
 # Approx blended rate for the default screening model (USD per 1k tokens).
-# ponytail: documented estimate, not a billing integration. Update if the model changes.
+# Documented estimate, not a billing integration. Update if the model changes.
 COST_PER_1K_TOKENS_USD = 0.001
 
 
@@ -1054,7 +1054,7 @@ async def run_pipeline(
         from datetime import datetime, timezone
         trace.finished_at = datetime.now(timezone.utc)
         elapsed_ms = int((time.perf_counter() - t0) * 1000)
-        # ponytail: ids/stage/duration/tokens/cost only — never image bytes, keys, or profiles.
+        # IDs, stage, duration, tokens, and cost only — never image bytes, keys, or profiles.
         logger.info("eval=%s status=%s elapsed_ms=%d calls=%d tokens_in=%d tokens_out=%d cost_usd=%.6f warnings=%d",
                     eid, result.status, elapsed_ms, len(trace.calls),
                     sum(c.input_tokens for c in trace.calls),

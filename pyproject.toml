@@ -1,0 +1,17 @@
+[project]
+name = "adtestpro"
+version = "2.0.0"
+description = "Synthetic testing for ad creatives — self-hosted, evidence-linked creative screening."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Ananya Pathak" }]
+
+[project.urls]
+Homepage = "https://adtestpro.com"
+Repository = "https://github.com/AnanyaP-WDW/AdTestPro"
+Issues = "https://github.com/AnanyaP-WDW/AdTestPro/issues"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

@@ -135,14 +135,15 @@ dmypy.json
 # Databases
 *db.json
 
+# OS / editor noise
+.DS_Store
+.cursorignore
+
 # Local-only working files
 BUSINESS_PLAN.md
 PLAN.md
 start.md
 agent-flow.md
-
-# OpenCode team contracts, evidence, and isolated worktrees
-/.adtestpro-team/
 
 # AdTestPro runtime data (never commit): Settings UI file (may hold an API key),
 # remembered form inputs, and the run-records database.

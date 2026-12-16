@@ -73,7 +73,7 @@ def _timeout_s() -> float:
 def model_pool(client: Any = None) -> list[str]:
     """Primary-first model pool: ADTESTPRO_MODELS (comma-separated) rotates judgment calls.
 
-    ponytail: fallback is the single ADTESTPRO_MODEL, so unset pool = today's behavior.
+    Fallback is the single ADTESTPRO_MODEL, so an unset pool uses one model.
     Injected clients (offline tests) tolerate missing config, matching complete_structured.
     """
     raw = os.getenv("ADTESTPRO_MODELS", "").strip()
@@ -109,7 +109,7 @@ def shared_client() -> Any:
             raise LLMConfigError("OPENAI_API_KEY is not set")
         from openai import AsyncOpenAI
 
-        # ponytail: blank base resolves to OpenRouter, matching the settings probe.
+        # Blank base resolves to OpenRouter, matching the settings probe.
         base_url = resolve_base_url(os.getenv("ADTESTPRO_BASE_URL", ""))
         _client = AsyncOpenAI(api_key=api_key, timeout=_timeout_s(), base_url=base_url)
     return _client
@@ -150,7 +150,7 @@ async def complete_structured(
     `normalize` optionally salvages common model mistakes before validation.
     """
     use_client = client if client is not None else shared_client()
-    # ponytail: exact model preferred; blank falls back to the OpenRouter default.
+    # Exact model preferred; blank falls back to the OpenRouter default.
     use_model = model or os.getenv("ADTESTPRO_MODEL", "").strip() or (
         "injected-fake" if client is not None else DEFAULT_MODEL)
     sem = _semaphore()
@@ -213,7 +213,7 @@ async def complete_structured(
                     continue
                 _record(trace, stage, use_model, prompt_version, started, 0, 0, calls - 1)
                 raise LLMError(f"stage {stage}: provider error: {type(e).__name__}") from e
-    raise LLMOutputError(f"stage {stage}: exhausted retry budget")  # ponytail: unreachable guard
+    raise LLMOutputError(f"stage {stage}: exhausted retry budget")  # unreachable guard
 
 
 def _messages(system: str, user: str, image_b64: Optional[str], image_mime: Optional[str]) -> list[dict]:
@@ -231,7 +231,7 @@ def _messages(system: str, user: str, image_b64: Optional[str], image_mime: Opti
 async def _create(client: Any, model: str, system: str, user: str, temperature: float,
                  max_tokens: int, image_b64: Optional[str], image_mime: Optional[str],
                  response_format: Optional[dict] = None) -> Any:
-    # ponytail: response_format is a plain dict so the injected fake needs only one method.
+    # response_format is a plain dict so the injected fake needs only one method.
     kwargs: dict[str, Any] = dict(
         model=model,
         messages=_messages(system, user, image_b64, image_mime),

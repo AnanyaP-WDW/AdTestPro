@@ -14,14 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
+  test-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - name: Install PDF system libraries (WeasyPrint)
         run: |
@@ -35,3 +39,35 @@ jobs:
         run: python -m pytest tests/ -q
       - name: Byte-compile app package
         run: python -m compileall -q app/
+      - name: Verify deterministic cached replay
+        run: python benchmarks/evaluate.py replay-cached
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # Required branch-protection gate: reports the exact "tests" check name
+  # while gating all matrix Python versions and the Docker build.
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [test-matrix, docker]
+    steps:
+      - name: Verify all required CI jobs passed
+        run: |
+          if [ "${{ needs.test-matrix.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
+            echo "CI failed: test-matrix=${{ needs.test-matrix.result }}, docker=${{ needs.docker.result }}"
+            exit 1
+          fi
+          echo "All required checks passed."

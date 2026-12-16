@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import logging
@@ -29,7 +30,17 @@ app = FastAPI(
     title="AdTestPro",
     description="Experimental creative-screening signal (not a replacement for human research).",
     version="2.0.0",
+    docs_url=None,
 )
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs():
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url or "/openapi.json",
+        title=f"{app.title} — API docs",
+        swagger_favicon_url="/static/logo.svg",
+    )
 
 
 def _cors_origins() -> list[str]:
@@ -38,7 +49,7 @@ def _cors_origins() -> list[str]:
 
 
 _origins = _cors_origins()
-# ponytail: wildcard + credentials is unsafe; drop credentials when wildcard is used.
+# Wildcard origins with credentials is unsafe; drop credentials when wildcard is used.
 _allow_credentials = "*" not in _origins
 
 app.add_middleware(

@@ -26,7 +26,7 @@ from app.core import runs as runs_store
 
 router = APIRouter(prefix="/api", tags=["evaluations"])
 
-# ponytail: in-process dict, not a DB (persistence is out of MVP scope).
+# In-process dict (no DB table needed for short-lived idempotency replays).
 # Capped because keys are client-supplied: unbounded growth is a memory DoS.
 MAX_IDEMPOTENT_RESULTS = 100
 _IDEMPOTENT_RESULTS: dict[str, dict] = {}
@@ -133,7 +133,7 @@ async def create_evaluation(
     try:
         result = await asyncio.shield(task)
     except LLMError:
-        # ponytail: safe mapping, no keys/prompts/stack traces outward.
+        # Safe error mapping: never expose keys, prompts, or stack traces outward.
         return JSONResponse(status_code=502, content={"detail": "evaluation provider unavailable"})
     body = result.model_dump(mode="json")
     if digest:

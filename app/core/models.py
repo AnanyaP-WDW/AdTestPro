@@ -178,7 +178,7 @@ class Persona(BaseModel):
 
 
 class PersonaSet(BaseModel):
-    # ponytail: +5 overshoot buffer — models occasionally emit one extra persona;
+    # +5 overshoot buffer: models occasionally emit an extra persona;
     # generate_personas trims deterministically to the requested n.
     personas: list[Persona] = Field(min_length=1, max_length=MAX_PERSONAS + 5)
     coverage_label: Literal["coverage_panel", "representative_sample"] = "coverage_panel"
@@ -223,7 +223,7 @@ class AdExtraction(BaseModel):
     observations: list[AdObservation] = Field(min_length=1)
     interpretations: list[AdInterpretation] = Field(default_factory=list)
     persuasion_strategies: list[PersuasionStrategy] = Field(default_factory=list)
-    # ponytail: model never supplies these — extract_ad() stamps verified values
+    # Model never supplies these: extract_ad() stamps verified values
     # server-side after the call; empty defaults keep the schema honest.
     media_checksum: str = Field(default="", max_length=128)
     mime: Optional[SupportedImageMime] = None
@@ -264,7 +264,7 @@ class PersonaAnswer(BaseModel):
     question_id: QuestionId
     rating: Optional[Rating] = None
     not_enough_information: bool = False
-    # ponytail: min_length=0 — NEI answers legitimately carry no rationale; the
+    # min_length=0: NEI answers legitimately carry no rationale; the
     # report renders an em-dash for empty explanations.
     explanation: str = Field(default="", max_length=2000)
     evidence_ids: list[str] = Field(default_factory=list)

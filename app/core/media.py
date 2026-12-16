@@ -58,7 +58,7 @@ def verify_image(content: bytes, filename: str, content_type: str) -> tuple[byte
     decoded_mime = Image.MIME.get(img.format, "")
     if decoded_mime != content_type:
         raise ImageInvalid(f"MIME mismatch: claimed {content_type}, decoded {decoded_mime or 'unknown'}")
-    # ponytail: filename never touches the filesystem (in-memory only), safe to ignore beyond this.
+    # Filename never touches the filesystem (in-memory only), safe to ignore beyond this.
     checksum = "sha256:" + hashlib.sha256(content).hexdigest()
     return content, decoded_mime, checksum
 

@@ -59,7 +59,21 @@ def test_security_headers_and_no_store(monkeypatch):
     assert r.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert r.headers["cache-control"] == "no-store"
+    assert "blob:" in r.headers["content-security-policy"]
+    assert "cdn.jsdelivr.net" not in r.headers["content-security-policy"]
     assert "cache-control" not in c.get("/static/app.css").headers
+
+
+def test_docs_routes_get_scoped_swagger_csp(monkeypatch):
+    monkeypatch.delenv("ADTESTPRO_AUTH_TOKEN", raising=False)
+    c = TestClient(app)
+    r = c.get("/docs")
+    assert r.status_code == 200
+    assert "/static/logo.svg" in r.text
+    assert "https://cdn.jsdelivr.net" in r.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    # Non-docs routes stay strictly pinned to 'self'.
+    assert "cdn.jsdelivr.net" not in c.get("/settings").headers["content-security-policy"]
 
 
 def test_base_url_must_be_http():

@@ -143,6 +143,7 @@
             <datalist id="base-url-presets">
                 <option value="{{ default_base_url }}">OpenRouter</option>
                 <option value="https://api.openai.com/v1">OpenAI</option>
+                <option value="http://localhost:11434/v1">Ollama (local)</option>
             </datalist>
             <div class="action-bar">
                 <button type="submit" class="btn btn--primary">Add key</button>
@@ -158,7 +159,7 @@
                 <span>
                     <span class="choice__title">Store keys in the OS keychain</span><br>
                     <span class="choice__hint">
-                        {% if keyring_available %}Key material goes to Keychain / Credential Manager / Secret Service; the settings file keeps only labels and Base URLs.{% else %}Unavailable — install the <code>keyring</code> package to enable.{% endif %}
+                        {% if keyring_available %}Key material goes to Keychain / Credential Manager / Secret Service; the settings file keeps only labels and Base URLs.{% elif keyring_disabled %}Disabled in this headless or container environment — keys stay in <code>settings.local.json</code> (mode 0600).{% else %}Unavailable — install the <code>keyring</code> package to enable.{% endif %}
                     </span>
                 </span>
             </label>

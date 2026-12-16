@@ -392,3 +392,28 @@ def test_key_add_rejects_password_hashes(monkeypatch):
         assert not app.state.provider_settings.keys
     finally:
         app.state.provider_settings = previous
+
+
+def test_settings_test_connection_uses_submitted_model(monkeypatch):
+    seen: dict = {}
+
+    def _fake_probe(api_key, base_url, timeout_s=10.0, model=""):
+        seen["model"] = model
+        return True, f"connected · {model}"
+
+    monkeypatch.setattr(pages_mod, "probe_connection", _fake_probe)
+    app.state.provider_settings = ProviderSettings(
+        keys=[_mk(key="active-key", base="https://openrouter.ai/api/v1")],
+        active_key_id="k1", model="openai/gpt-4o-mini")
+    c = TestClient(app)
+    r = c.post("/settings", data={
+        "action": "test", "model": "openai/gpt-5-mini", "image_model": "", "timeout_s": ""})
+    assert r.status_code == 200
+    assert seen["model"] == "openai/gpt-5-mini"
+
+
+def test_settings_headless_keyring_message(monkeypatch):
+    monkeypatch.setenv("ADTESTPRO_DISABLE_KEYRING", "1")
+    html = TestClient(app).get("/settings").text
+    assert "headless or container environment" in html
+    assert "install the <code>keyring</code> package" not in html

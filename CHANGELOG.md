@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to AdTestPro are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Pure-vector geometric logo (`assets/logo.svg` & `app/static/logo.svg`), browser favicon, redesigned light/dark README banners, and `1280x640` GitHub social preview card.
+- One-click **Load sample brief** button on the evaluation form for fast first-run testing.
+- Ollama (`http://localhost:11434/v1`) Base URL preset in Settings.
+- Open-source community files (`COMMERCIAL_LICENSE.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, `pyproject.toml`, issue/PR templates, Dependabot config).
+- Multi-version Python (`3.11`, `3.12`) + Docker build verification in CI and GHCR release workflow (`.github/workflows/docker.yml`).
+
+### Changed
+- Restored `LICENSE` to verbatim GNU GPLv3 for automatic license detection; moved commercial licensing details to `COMMERCIAL_LICENSE.md`.
+- Made the `Not configured` status badge in the navbar a clickable link to `/settings`.
+- Clarified keychain status hint in Settings when running inside headless/container environments (`ADTESTPRO_DISABLE_KEYRING=1`).
+- Tightened `Dockerfile` / `.dockerignore` to copy only `assets/logo.svg` into runtime images.
+
+### Fixed
+- Fresh evaluation reports now respect `engine_available()` before showing the PDF download button.
+- Settings **Test connection** now probes the model currently entered in the form instead of the previously saved model.
+- Aligned `ADTESTPRO_AUTH_TOKEN` and `adtestpro.db` documentation across `README.md`, translated READMEs, and `runs.html`.
+
+## [2.0.0] - 2026-12-03
+
+### Added
+- Complete v2 Flash-Poll pipeline: brief & creative validation, coverage-matrix persona generation (1–25 personas with decision-relevant specificity), observation-vs-interpretation ad extraction, 10-rubric bank (up to 5 per run), deterministic Python score aggregation, synthesis, and critic audit.
+- Support for static image ads, display banners (slot-scale), and design comps.
+- Multi-model debias hedge (`ADTESTPRO_MODELS`) and dedicated vision model option (`ADTESTPRO_IMAGE_MODEL`).
+- Settings UI with multi-key management (add, edit, activate, reveal, delete), per-key Base URL, optional OS keychain storage, and live connection probe.
+- Local SQLite run history (`/runs`), live progress tracking (`/runs/{id}/live`), one-active-run guard, and print-ready WeasyPrint PDF reports (`/runs/{id}/report.pdf`).
+- Network security boundary (`ADTESTPRO_AUTH_TOKEN`, same-origin CSRF checks, CSP, and security headers).
+- Docker Compose production & hot-reload dev workflows (`Makefile`, `docker-compose.dev.yml`) and multi-language READMEs (`en`, `es-ES`, `pt-BR`, `de`, `zh-CN`).
