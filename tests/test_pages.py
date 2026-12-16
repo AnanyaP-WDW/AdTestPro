@@ -433,3 +433,13 @@ def test_fresh_evaluation_hides_pdf_button_when_weasyprint_unavailable(monkeypat
         assert "Download PDF report" not in r.text
     finally:
         app.state.llm_client = None
+
+
+def test_bundled_sample_ad_is_served_and_passes_image_verification():
+    from app.core.media import verify_image
+
+    c = TestClient(app)
+    r = c.get("/static/sample-ad.jpg")
+    assert r.status_code == 200
+    content, mime, checksum = verify_image(r.content, "sample-ad.jpg", "image/jpeg")
+    assert mime == "image/jpeg" and checksum.startswith("sha256:") and len(content) > 0

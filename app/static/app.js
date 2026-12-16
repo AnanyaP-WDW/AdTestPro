@@ -108,13 +108,13 @@
   form.addEventListener("change", updateSummary);
   updateSummary();
 
-  /* one-click sample brief for fast first-run exploration */
+  /* one-click sample brief + bundled sample creative for fast first-run exploration */
   var sampleBtn = document.getElementById("load-sample-btn");
   if (sampleBtn) {
     sampleBtn.addEventListener("click", function () {
       var sample = {
         creative_kind: "image",
-        campaign_objective: "Drive free-trial signups from paid social ads",
+        campaign_objective: "Drive starter-pack trial signups from paid social ads",
         product_description: "Cold-brew coffee concentrate delivered monthly in recyclable glass bottles; makes 16 iced coffees in 10 seconds with zero brewing equipment.",
         age_min: "25",
         age_max: "40",
@@ -136,7 +136,31 @@
       form.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
       if (errorBox) errorBox.hidden = true;
       updateSummary();
-      if (fileInput && !fileInput.files.length) {
+
+      if (fileInput && typeof DataTransfer !== "undefined" && typeof fetch === "function") {
+        sampleBtn.disabled = true;
+        fetch("/static/sample-ad.jpg", { cache: "force-cache" })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.blob();
+          })
+          .then(function (blob) {
+            var file = new File([blob], "northbrew-sample-ad.jpg", { type: "image/jpeg" });
+            var dt = new DataTransfer();
+            dt.items.add(file);
+            fileInput.files = dt.files;
+            clearFieldError(fileInput);
+            setFileNotice("");
+            showPreview(file);
+          })
+          .catch(function () {
+            setFileNotice("Sample brief loaded — attach any PNG or JPEG creative to run.");
+            fileInput.focus();
+          })
+          .finally(function () {
+            sampleBtn.disabled = false;
+          });
+      } else if (fileInput && !fileInput.files.length) {
         setFileNotice("Sample brief loaded — attach any PNG or JPEG creative to run.");
         fileInput.focus();
       }
