@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
+  test-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -54,3 +54,20 @@ jobs:
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Required branch-protection gate: reports the exact "tests" check name
+  # while gating all matrix Python versions and the Docker build.
+  tests:
+    name: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [test-matrix, docker]
+    steps:
+      - name: Verify all required CI jobs passed
+        run: |
+          if [ "${{ needs.test-matrix.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
+            echo "CI failed: test-matrix=${{ needs.test-matrix.result }}, docker=${{ needs.docker.result }}"
+            exit 1
+          fi
+          echo "All required checks passed."
