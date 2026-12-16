@@ -60,15 +60,20 @@ def test_web_and_pdf_render_the_same_sections(monkeypatch):
     web = env.get_template("_report_sections.html").render(**ctx, for_pdf=False)
     pdf = env.get_template("_report_sections.html").render(**ctx, for_pdf=True)
 
-    for heading in ("Run context", "At a glance", "Visual summary", "Recommended next actions",
+    for heading in ("Run context", "At a glance", "Audience fit &amp; friction",
+                    "Visual summary", "Recommended next actions",
                     "Dimension scores", "Audience themes", "Structured extraction",
                     "Coverage panel"):
         assert heading in web, heading
         assert heading in pdf, heading
+    # Decision-relevant persona specifics render on both surfaces.
+    assert "Objections:" in web and "Objections:" in pdf
+    assert "Proof needs:" in web and "Proof needs:" in pdf
     # identical core numbers on both surfaces
     assert result.evaluation_id in web and result.evaluation_id in pdf
     if result.scores.overall_mean is not None:
         mean = f"{result.scores.overall_mean:.2f}"
         assert mean in web and mean in pdf
-    # the download control is web-only
+    # Interactive controls (PDF download + persona probe) are web-only.
     assert "report.pdf" in web and "report.pdf" not in pdf
+    assert "data-probe-persona" in web and "data-probe-persona" not in pdf

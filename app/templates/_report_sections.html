@@ -83,32 +83,136 @@
     <section class="report__section" aria-labelledby="h-glance" id="at-a-glance">
         <h2 class="report__heading" id="h-glance">At a glance</h2>
         <div class="kpi-row">
+            {% if lowest %}
             <div class="card kpi">
-                <p class="kpi__label">Overall mean</p>
-                <p class="kpi__value">{{ '%.2f'|format(overall_mean) if overall_mean is not none else '—' }}</p>
-                <p class="kpi__note">Unweighted across {{ dims|length }} dimension(s)</p>
+                <p class="kpi__label">Primary friction</p>
+                <p class="kpi__value">{{ q_labels[lowest.question_id] }}</p>
+                <p class="kpi__note">mean {{ '%.2f'|format(lowest.mean) }}{% if friction.dim_gap %} · −{{ '%.2f'|format(friction.dim_gap) }} below {{ q_labels[highest.question_id] }}{% else %} · n={{ lowest.count }}{% endif %}</p>
             </div>
+            {% endif %}
             {% if highest %}
             <div class="card kpi">
-                <p class="kpi__label">Strongest dimension</p>
+                <p class="kpi__label">Strongest lever</p>
                 <p class="kpi__value">{{ q_labels[highest.question_id] }}</p>
                 <p class="kpi__note">mean {{ '%.2f'|format(highest.mean) }} · n={{ highest.count }}</p>
             </div>
             {% endif %}
-            {% if lowest %}
             <div class="card kpi">
-                <p class="kpi__label">Weakest dimension</p>
-                <p class="kpi__value">{{ q_labels[lowest.question_id] }}</p>
-                <p class="kpi__note">mean {{ '%.2f'|format(lowest.mean) }} · n={{ lowest.count }}</p>
-            </div>
-            {% endif %}
-            <div class="card kpi">
-                <p class="kpi__label">Disagreeing dimensions</p>
+                <p class="kpi__label">Audience spread</p>
+                {% if fit.stance_gap is not none %}
+                <p class="kpi__value">Δ {{ '%.2f'|format(fit.stance_gap|abs) }}</p>
+                <p class="kpi__note">receptive vs. skeptical · {{ disagreement_count }}/{{ dims|length }} disagreeing</p>
+                {% else %}
                 <p class="kpi__value">{{ disagreement_count }}</p>
-                <p class="kpi__note">of {{ dims|length }} — see score detail</p>
+                <p class="kpi__note">of {{ dims|length }} disagreeing dimension(s)</p>
+                {% endif %}
+            </div>
+            <div class="card kpi">
+                <p class="kpi__label">Panel compass (mean)</p>
+                <p class="kpi__value">{{ '%.2f'|format(overall_mean) if overall_mean is not none else '—' }}</p>
+                <p class="kpi__note">Relative compass across {{ dims|length }} dim(s) — compare variants, not grades</p>
             </div>
         </div>
     </section>
+
+    {# ------------------------------------------------ audience fit & friction #}
+    {% if fit.takeaways or fit.slices or friction.has_any %}
+    <section class="report__section" aria-labelledby="h-fit" id="audience-fit">
+        <h2 class="report__heading" id="h-fit">Audience fit &amp; friction <span class="badge">Buyer-slice diagnostics</span></h2>
+
+        {% if fit.takeaways %}
+        <div class="card card__body fit-summary">
+            <div class="fit-summary__head">
+                <p class="mini-chart__title" style="margin:0;">Directional readout</p>
+                {% if not for_pdf and fit.probe_target %}
+                <button type="button" class="btn btn--ghost btn--sm" data-probe-persona="{{ fit.probe_target }}">
+                    Probe {{ fit.probe_target }} (highest friction) →
+                </button>
+                {% endif %}
+            </div>
+            <ul class="fit-takeaways">
+                {% for line in fit.takeaways %}<li>{{ line }}</li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if fit.slices %}
+        <div class="card card__body" style="margin-top:12px;">
+            <p class="mini-chart__title">Mean score by buyer slice (scale 1–5)</p>
+            <div class="mini-charts">
+                {% for grp in fit.slices %}
+                <div class="mini-chart">
+                    <p class="mini-chart__title">{{ grp.title }}</p>
+                    <div class="chart-bars chart-bars--sm" role="img" aria-label="Mean score by {{ grp.title }}">
+                        {% for r in grp.rows %}
+                        <div class="cbar">
+                            <span class="cbar__label" title="{{ r.label }} (n={{ r.count }})">{{ r.label }} <span class="muted">({{ r.count }})</span></span>
+                            <span class="cbar__track"><span class="cbar__bar{{ ' is-warn' if r.mean < 3.0 }}" style="width:{{ r.mean_pct }}%"></span></span>
+                            <span class="cbar__value tnum">{{ '%.2f'|format(r.mean) }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <p class="small muted" style="margin-top:8px;">Amber bars mark buyer slices averaging below 3.0 — inspect their objections or probe a persona directly.</p>
+        </div>
+        {% endif %}
+
+        {% if friction.missing or friction.nei_dims or friction.objections or friction.proof_needs %}
+        <div class="leak-grid" style="margin-top:12px;">
+            {% if friction.missing or friction.nei_dims %}
+            <div class="card card__body">
+                <p class="mini-chart__title">Message &amp; information leaks</p>
+                {% if friction.missing %}
+                <p class="small" style="margin-top:6px;"><strong>Unseen / unknown in creative:</strong>
+                    {% for m in friction.missing %}<a class="ref" href="#obs-{{ m.id }}">{{ m.field }}</a>{{ '' if loop.last else ' ' }}{% endfor %}
+                </p>
+                {% endif %}
+                {% if friction.nei_dims %}
+                <p class="small" style="margin-top:6px;"><strong>Not enough info (NEI) answers:</strong>
+                    {% for n in friction.nei_dims %}<span class="chip">{{ n.label }} ({{ n.nei }})</span>{{ '' if loop.last else ' ' }}{% endfor %}
+                </p>
+                {% endif %}
+                <p class="small muted" style="margin-top:6px;">Missing visible facts (brand, price, offer, CTA) force buyers to guess or bounce.</p>
+            </div>
+            {% endif %}
+
+            {% if friction.objections or friction.proof_needs %}
+            <div class="card card__body">
+                <p class="mini-chart__title">Top objections &amp; proof gaps (personas rating ≤3)</p>
+                {% if friction.objections %}
+                <p class="small" style="margin-top:6px;"><strong>Objections:</strong></p>
+                <ul class="leak-list">
+                    {% for item in friction.objections %}
+                    <li>
+                        {{ item.text }}
+                        {% if not for_pdf %}
+                        {% for pid in item.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button> {% endfor %}
+                        {% else %}<span class="muted">({{ item.persona_ids|join(', ') }})</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if friction.proof_needs %}
+                <p class="small" style="margin-top:8px;"><strong>Missing proof requested:</strong></p>
+                <ul class="leak-list">
+                    {% for item in friction.proof_needs %}
+                    <li>
+                        {{ item.text }}
+                        {% if not for_pdf %}
+                        {% for pid in item.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button> {% endfor %}
+                        {% else %}<span class="muted">({{ item.persona_ids|join(', ') }})</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
 
     {# ------------------------------------------------ visual summary #}
     <section class="report__section" aria-labelledby="h-visual" id="visual-summary">
@@ -177,7 +281,11 @@
                         <span class="heatmap__corner"></span>
                         {% for c in heatmap.cols %}<span class="heatmap__col">{{ c }}</span>{% endfor %}
                         {% for row in heatmap.rows %}
+                        {% if not for_pdf %}
+                        <button type="button" class="heatmap__row heatmap__row--btn" data-probe-persona="{{ row.id }}" title="Probe {{ row.id }} — {{ row.segment }} ({{ row.stance }})">{{ row.id }}</button>
+                        {% else %}
                         <span class="heatmap__row" title="{{ row.segment }}">{{ row.id }}</span>
+                        {% endif %}
                         {% for cell in row.cells %}
                         {% if cell.missing %}<span class="heatcell heatcell--missing" title="no answer">–</span>
                         {% elif cell.nei %}<span class="heatcell heatcell--nei" title="not enough information">NEI</span>
@@ -247,7 +355,7 @@
                     </div>
                     {% endfor %}
                 </div>
-                <p class="small muted" style="margin-top:6px;">Ratings 1 → 5{% if q.disagreement %} · range spans the scale, inspect minority themes{% endif %}</p>
+                <p class="small muted" style="margin-top:6px;">Ratings 1 → 5{% if q.disagreement %} · range spans the scale, inspect minority themes{% endif %}{% if q.question_id == 'action_intent' %} · measures next-step clarity, not real-world purchase conversion{% endif %}</p>
                 {% else %}
                 <p class="muted" style="margin-top:8px;">No valid ratings — insufficient evidence for this dimension.</p>
                 {% endif %}
@@ -284,7 +392,12 @@
                 </div>
                 <p style="margin-top:8px;font-size:13px;">{{ t.summary }}</p>
                 <p class="small muted" style="margin-top:8px;">
-                    Personas: {{ t.persona_ids|join(', ') if t.persona_ids else '—' }}<br>
+                    Personas:
+                    {% if t.persona_ids %}
+                        {% if not for_pdf %}
+                            {% for pid in t.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button>{{ '' if loop.last else ' ' }}{% endfor %}
+                        {% else %}{{ t.persona_ids|join(', ') }}{% endif %}
+                    {% else %}—{% endif %}<br>
                     Evidence:
                     {% for eid in t.evidence_ids %}
                         {% if eid in obs_ids %}<a class="ref" href="#obs-{{ eid }}">{{ eid }}</a>{% else %}<span class="ref ref--missing" title="No matching observation in this run">{{ eid }} unresolved</span>{% endif %}
@@ -428,7 +541,13 @@
                             <td>
                                 <details {% if for_pdf %}open{% endif %}>
                                     <summary class="link" style="cursor:pointer;">Profile &amp; answers</summary>
-                                    <p class="small" style="margin-top:6px;"><strong>Needs:</strong> {{ p.needs|join(', ') if p.needs else '—' }}</p>
+                                    {% if p.situation %}<p class="small" style="margin-top:6px;"><strong>Situation:</strong> {{ p.situation }}</p>{% endif %}
+                                    {% if p.job_to_be_done %}<p class="small"><strong>Job to be done:</strong> {{ p.job_to_be_done }}</p>{% endif %}
+                                    {% if p.current_solution %}<p class="small"><strong>Current alternative:</strong> {{ p.current_solution }}</p>{% endif %}
+                                    {% if p.objections %}<p class="small"><strong>Objections:</strong> {{ p.objections|join('; ') }}</p>{% endif %}
+                                    {% if p.proof_needs %}<p class="small"><strong>Proof needs:</strong> {{ p.proof_needs|join('; ') }}</p>{% endif %}
+                                    {% if p.switching_cost %}<p class="small"><strong>Switching cost:</strong> {{ p.switching_cost }}</p>{% endif %}
+                                    <p class="small" style="margin-top:4px;"><strong>Needs:</strong> {{ p.needs|join(', ') if p.needs else '—' }}</p>
                                     <p class="small"><strong>Supplied (from brief):</strong> {{ p.supplied_facts|join('; ') if p.supplied_facts else '—' }}</p>
                                     <ul class="small muted" style="margin:4px 0 8px 16px;">
                                         {% for h in p.inferred_hypotheses %}<li><strong>{{ h.field|replace('_',' ') }}:</strong> {{ h.value }} <em>(basis: {{ h.basis }})</em></li>{% endfor %}
@@ -448,6 +567,9 @@
                                         {% endfor %}
                                     </ul>
                                 </details>
+                                {% if not for_pdf %}
+                                <p style="margin-top:6px;"><button type="button" class="btn btn--ghost btn--sm" data-probe-persona="{{ p.id }}">Probe {{ p.id }} →</button></p>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
