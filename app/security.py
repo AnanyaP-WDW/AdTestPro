@@ -21,6 +21,7 @@ logger = logging.getLogger("adtestpro.security")
 
 AUTH_ENV = "ADTESTPRO_AUTH_TOKEN"
 OPEN_PATHS = {"/health"}  # Docker healthcheck stays unauthenticated
+DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc"}
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 SAFE_FETCH_SITES = {"same-origin", "none"}
 
@@ -29,13 +30,26 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     # Inline script/style are already used by the shell; this still pins every
-    # source to this origin (plus data: images) and blocks external exfiltration.
+    # source to this origin (plus data:/blob: for local image previews) and
+    # blocks external exfiltration.
     "Content-Security-Policy": (
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
         "script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; "
         "form-action 'self'"
     ),
 }
+
+# Scoped exclusively to FastAPI's interactive OpenAPI docs (/docs, /redoc),
+# which load Swagger UI / ReDoc bundles from jsDelivr.
+DOCS_CSP = (
+    "default-src 'self'; "
+    "img-src 'self' data: https://fastapi.tiangolo.com; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "font-src 'self' data: https://cdn.jsdelivr.net; "
+    "worker-src 'self' blob:; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
 
 
 def auth_token() -> str:
@@ -83,7 +97,10 @@ def same_origin(request: Request) -> bool:
 
 def _finish(response, path: str):
     for key, value in SECURITY_HEADERS.items():
-        response.headers.setdefault(key, value)
+        if key == "Content-Security-Policy" and path in DOCS_PATHS:
+            response.headers.setdefault(key, DOCS_CSP)
+        else:
+            response.headers.setdefault(key, value)
     if not path.startswith("/static/"):
         response.headers.setdefault("Cache-Control", "no-store")  # settings can hold a key
     return response
