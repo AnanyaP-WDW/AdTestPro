@@ -164,3 +164,22 @@ def test_view_computes_buyer_fit_slices_and_friction_leaks():
     assert v["friction"]["objections"][0]["count"] == 2
     assert v["friction"]["proof_needs"][0]["text"] == "Third-party taste reviews"
     assert v["persona_card_map"]["p1"]["situation"] == "Tracks monthly spend closely"
+
+
+def test_distribution_svg_renders_curves_mean_and_disagreement_color():
+    import base64
+    from app.report.charts import distribution_svg
+    from app.report.view import QUESTION_LABELS, QUESTION_TOOLTIPS
+
+    assert set(QUESTION_TOOLTIPS) == set(QUESTION_LABELS)
+    assert distribution_svg("Clarity", [0, 0, 0, 0, 0]) is None
+    assert distribution_svg("Clarity", [1, 2]) is None
+
+    normal = distribution_svg("Clarity", [0, 1, 2, 5, 4], mean=4.0, disagreement=False)
+    assert normal and normal.startswith("data:image/svg+xml;base64,")
+    svg = base64.b64decode(normal.split(",", 1)[1]).decode("utf-8")
+    assert "<path" in svg and "avg 4.00" in svg and "#3b72f6" in svg
+
+    polarized = distribution_svg("Credibility", [5, 1, 0, 1, 5], mean=3.0, disagreement=True)
+    svg_p = base64.b64decode(polarized.split(",", 1)[1]).decode("utf-8")
+    assert "#d97706" in svg_p and "avg 3.00" in svg_p

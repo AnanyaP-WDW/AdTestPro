@@ -11,7 +11,7 @@ from collections import Counter
 from typing import Optional
 
 from app.core.media import KIND_LABELS
-from app.report.charts import radar_svg
+from app.report.charts import distribution_svg, radar_svg
 
 RATING_SCALE = 5
 
@@ -37,6 +37,18 @@ QUESTION_LABELS = {
     "emotional_response": "Emotional response",
     "memorability": "Memorability",
     "information_sufficiency": "Information sufficiency",
+}
+QUESTION_TOOLTIPS = {
+    "attention": "Stopping power: does the creative earn the first glance in a crowded feed?",
+    "clarity": "Comprehension: can a buyer grasp what is offered and why it matters in seconds?",
+    "relevance": "Audience fit: does this angle match the buyer's real pain points and situation?",
+    "credibility": "Trust & proof: do the claims feel believable, or do skeptics want evidence?",
+    "action_intent": "Next-step clarity: is the offer and CTA compelling? Directional signal — not real conversion rate.",
+    "brand_salience": "Brand attribution: is it obvious which brand is advertising without squinting?",
+    "distinctiveness": "Differentiation: does this stand out from generic competitors in the category?",
+    "emotional_response": "Felt impact: does the creative spark genuine curiosity, relief, or desire?",
+    "memorability": "Recall: will a buyer still remember the core hook tomorrow?",
+    "information_sufficiency": "Decision readiness: does the ad give enough detail (offer, fit, price) to judge if it's for them?",
 }
 STANCE_ORDER = ["skeptical", "neutral", "receptive"]
 FAMILIARITY_ORDER = ["new", "casual", "regular", "expert"]
@@ -285,6 +297,10 @@ def build_report_view(result, question_ids: Optional[list[str]] = None) -> dict:
             "distribution": counts,
             "dist_pct": [_pct(c, total) for c in counts],
             "dist_total": total,
+            "dist_uri": distribution_svg(
+                labels.get(q.question_id, q.question_id), counts, q.mean,
+                disagreement=q.disagreement,
+            ),
             "nei": nei,
             "mean_pct": mean_pct,
             "sd_left": sd_left,
@@ -386,6 +402,7 @@ def build_report_view(result, question_ids: Optional[list[str]] = None) -> dict:
         "status_label": STATUS_LABELS.get(result.status, (result.status, "warn"))[0],
         "status_kind": STATUS_LABELS.get(result.status, (result.status, "warn"))[1],
         "q_labels": labels,
+        "q_tooltips": QUESTION_TOOLTIPS,
         "q_texts": {},
         "selected_labels": [labels.get(q, q) for q in qids],
         "question_ids": qids,
