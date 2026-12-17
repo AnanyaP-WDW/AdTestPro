@@ -127,9 +127,10 @@ def test_report_renders_visual_summary_charts():
     for view in ("means", "distribution", "heatmap", "radar"):
         assert f'data-view="{view}"' in html
     assert 'class="cbar"' in html  # means / composition bars
-    assert "stack__seg" in html  # distribution
+    assert 'class="dist-graph__img"' in html  # distribution curve graphs
+    assert "Frequency distribution curves" in html
     assert "heatcell" in html  # persona heatmap
-    assert "data:image/svg+xml;base64," in html  # radar profile image
+    assert "data:image/svg+xml;base64," in html  # distribution curves + radar profile
     assert "Dimension scores" in html and "Coverage panel" in html
 
 
@@ -161,3 +162,33 @@ def test_runs_list_links_pdf_when_engine_available(monkeypatch):
         assert f"/runs/{eid}/report.pdf" in c.get("/runs").text
     finally:
         app.state.llm_client = None
+
+
+def test_report_tooltips_probe_guidance_and_collapsible_warnings():
+    app.state.llm_client = full_fake(question_ids=("attention", "clarity"), split_panel=True)
+    try:
+        c = TestClient(app)
+        c.post("/evaluate", data=dict(FORM, question_ids="attention,clarity"), files=_files())
+        eid = runs_mod.list_runs()[0]["evaluation_id"]
+        html = c.get(f"/runs/{eid}").text
+        row = runs_mod.get_run(eid)
+    finally:
+        app.state.llm_client = None
+
+    # End-user tooltips across report headings, KPIs, and Bounded Diagnostic Probe
+    assert 'class="tooltip__text"' in html
+    assert "Ask the panel participant directed questions" in html
+    assert "Ask directed questions:" in html
+    # Warnings are rendered inside a collapsible <details> (closed by default on web)
+    assert '<details class="alert alert--warn alert--disclosure' in html
+    details_tag = html.split('<details class="alert alert--warn alert--disclosure', 1)[1].split(">", 1)[0]
+    assert " open" not in details_tag
+    assert "Warnings (" in html
+
+    # In PDF exports, warnings default open so printouts never hide advisories.
+    from app.core.models import EvaluationResult
+    result = EvaluationResult.model_validate(row["result"])
+    ctx = pages_mod._results_ctx(result, row["question_ids"], row["thumb_uri"], pdf_available=True)
+    pdf_html = app.state.templates.env.get_template("_report_sections.html").render(**ctx, for_pdf=True)
+    pdf_details_tag = pdf_html.split('<details class="alert alert--warn alert--disclosure', 1)[1].split(">", 1)[0]
+    assert "open" in pdf_details_tag

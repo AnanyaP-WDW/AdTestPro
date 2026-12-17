@@ -74,6 +74,9 @@ def test_web_and_pdf_render_the_same_sections(monkeypatch):
     if result.scores.overall_mean is not None:
         mean = f"{result.scores.overall_mean:.2f}"
         assert mean in web and mean in pdf
-    # Interactive controls (PDF download + persona probe) are web-only.
+    # Interactive controls (PDF download, persona probe, tooltips) are web-only;
+    # distribution curve graphs appear on both surfaces.
+    assert "dist-graph__img" in web and "dist-graph__img" in pdf
     assert "report.pdf" in web and "report.pdf" not in pdf
     assert "data-probe-persona" in web and "data-probe-persona" not in pdf
+    assert "tooltip__text" in web and "tooltip__text" not in pdf

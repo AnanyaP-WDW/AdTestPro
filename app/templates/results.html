@@ -20,7 +20,13 @@
 <aside class="probe-drawer" id="probe-drawer" role="dialog" aria-modal="true" aria-labelledby="probe-title" hidden>
     <div class="probe-drawer__head">
         <div>
-            <p class="small muted" id="probe-eyebrow">Bounded diagnostic probe</p>
+            <p class="small muted" id="probe-eyebrow">Bounded diagnostic probe
+                <span class="tooltip tooltip--start" tabindex="0" role="note"
+                      aria-label="Ask the panel participant directed questions. Replies stay anchored to their objections and the extracted ad — original scores remain frozen.">
+                    <span class="tooltip__icon" aria-hidden="true">ⓘ</span>
+                    <span class="tooltip__text">Ask the panel participant directed questions. Replies stay anchored to their objections and the extracted ad — original scores remain frozen.</span>
+                </span>
+            </p>
             <h2 class="probe-drawer__title" id="probe-title">Persona</h2>
             <p class="small muted" id="probe-meta"></p>
         </div>
@@ -34,10 +40,19 @@
     <div class="probe-context" id="probe-context"></div>
 
     <div class="probe-starters" id="probe-starters" aria-label="Quick diagnostic prompts">
-        <button type="button" class="probe-starter" data-probe-prompt="What's the #1 reason you wouldn't click this ad?">Biggest blocker?</button>
-        <button type="button" class="probe-starter" data-probe-prompt="Which claim in this ad felt least believable, and why?">Least believable claim?</button>
-        <button type="button" class="probe-starter" data-probe-prompt="What single piece of proof is missing for you to trust this?">Missing proof?</button>
-        <button type="button" class="probe-starter" data-probe-prefill='If the headline instead said: "" — would that address your concern?'>Test a headline rewrite…</button>
+        <span class="small muted probe-starters__label">Ask directed questions:</span>
+        <button type="button" class="probe-starter"
+                title="Find the single biggest friction stopping this buyer from clicking"
+                data-probe-prompt="What's the #1 reason you wouldn't click this ad?">Biggest blocker?</button>
+        <button type="button" class="probe-starter"
+                title="Pinpoint which claim in the creative triggered skepticism"
+                data-probe-prompt="Which claim in this ad felt least believable, and why?">Least believable claim?</button>
+        <button type="button" class="probe-starter"
+                title="Discover what proof cue (reviews, numbers, guarantee) is missing"
+                data-probe-prompt="What single piece of proof is missing for you to trust this?">Missing proof?</button>
+        <button type="button" class="probe-starter"
+                title="Pre-fill a headline test to see if a rewrite eases this buyer's concern"
+                data-probe-prefill='If the headline instead said: "" — would that address your concern?'>Test a headline rewrite…</button>
     </div>
 
     <div class="probe-thread" id="probe-thread" aria-live="polite"></div>

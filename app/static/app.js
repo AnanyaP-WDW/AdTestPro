@@ -391,12 +391,14 @@
               if (item.persona_driver) {
                 var drv = document.createElement("span");
                 drv.textContent = "Driven by: " + item.persona_driver;
+                drv.title = "The persona objection, proof need, or stance behind this response";
                 meta.appendChild(drv);
               }
               if (item.stance_shift) {
                 var sh = document.createElement("span");
                 sh.className = "chip";
                 sh.textContent = shiftLabels[item.stance_shift] || item.stance_shift;
+                sh.title = "Directional read on whether your follow-up eased skepticism — saved report scores stay frozen";
                 meta.appendChild(sh);
               }
               if (item.cited_evidence_ids && item.cited_evidence_ids.length) {
