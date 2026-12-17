@@ -183,3 +183,18 @@ def test_distribution_svg_renders_curves_mean_and_disagreement_color():
     polarized = distribution_svg("Credibility", [5, 1, 0, 1, 5], mean=3.0, disagreement=True)
     svg_p = base64.b64decode(polarized.split(",", 1)[1]).decode("utf-8")
     assert "#d97706" in svg_p and "avg 3.00" in svg_p
+
+
+def test_radar_svg_has_wide_margins_and_wraps_long_labels():
+    import base64
+    from app.report.charts import radar_svg
+
+    uri = radar_svg(
+        ["Attention", "Clarity", "Relevance", "Credibility", "Information sufficiency"],
+        [4.0, 4.75, 4.5, 3.08, 3.6],
+    )
+    assert uri and uri.startswith("data:image/svg+xml;base64,")
+    svg = base64.b64decode(uri.split(",", 1)[1]).decode("utf-8")
+    assert 'viewBox="0 0 380 270"' in svg
+    assert "<tspan" in svg and "Information" in svg and "sufficiency" in svg
+    assert "Credibility" in svg and "Clarity" in svg
