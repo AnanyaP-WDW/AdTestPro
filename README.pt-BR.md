@@ -212,7 +212,7 @@ Retorna um único JSON `EvaluationResult` com notas, temas, recomendações e ra
 
 - [`benchmarks/README.md`](benchmarks/README.md) — protocolos PersonaBench / AdExtract-60 / AdScore-24 e metas bloqueadas por dados humanos
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — métricas, replay em cache bit-a-bit (`replay-cached`), estabilidade (`replay-fresh`) e ablação de especificidade (`specificity`)
-- **235 testes offline** (`python -m pytest tests/ -q`) cobrem pipeline, API, segurança, relatórios e exportação PDF sem rede
+- **240 testes offline** (`python -m pytest tests/ -q`) cobrem pipeline, API, segurança, relatórios e exportação PDF sem rede
 
 <a id="research-grounding"></a>
 ## Base de pesquisa

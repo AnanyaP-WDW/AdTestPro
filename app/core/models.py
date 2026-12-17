@@ -10,6 +10,7 @@ PIPELINE_VERSION = "v0.2.0"
 SCHEMA_VERSION = "v0.2.0"
 MAX_PERSONAS = 25  # user-selectable panel size ceiling (schema-level bound)
 MAX_QUESTIONS = 5  # per-run question cap (bank is larger; users pick a subset)
+MAX_PROBE_TURNS = 5  # bounded diagnostic follow-up cap per persona session
 PROMPT_VERSIONS = {
     "personas": "personas-v5",
     "extract_ad": "extract_ad-v2",
@@ -19,6 +20,7 @@ PROMPT_VERSIONS = {
     "synthesize": "synthesize-v1",
     "consistency": "consistency-v2",
     "critic": "critic-v1",
+    "probe": "probe-v1",
 }
 
 MediaKind = Literal["image", "banner", "design"]
@@ -369,3 +371,41 @@ class EvaluationResult(BaseModel):
     recommendations: list[str] = Field(default_factory=list)
     uncertainty: list[str] = Field(default_factory=list)
     trace: EvaluationTrace
+
+
+# ---------------------------------------------------------------- bounded persona probe
+
+StanceShift = Literal["unchanged", "slightly_more_open", "more_skeptical"]
+
+
+class ProbeTurn(BaseModel):
+    role: Literal["user", "persona"]
+    content: str = Field(min_length=1, max_length=1500)
+
+
+class ProbeRequest(BaseModel):
+    persona_id: str = Field(min_length=1, max_length=64)
+    message: str = Field(min_length=1, max_length=500)
+    history: list[ProbeTurn] = Field(default_factory=list, max_length=MAX_PROBE_TURNS * 2)
+
+    @field_validator("persona_id", "message", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class ProbeReply(BaseModel):
+    """Structured LLM output for a single diagnostic probe turn."""
+
+    reply: str = Field(min_length=1, max_length=1500)
+    cited_evidence_ids: list[str] = Field(default_factory=list, max_length=10)
+    persona_driver: str = Field(default="", max_length=200)
+    stance_shift: StanceShift = "unchanged"
+
+
+class ProbeResponse(ProbeReply):
+    """API response returned to the UI (adds turn accounting + model receipt)."""
+
+    turn_number: int = Field(ge=1, le=MAX_PROBE_TURNS)
+    turns_remaining: int = Field(ge=0, le=MAX_PROBE_TURNS)
+    model: str = Field(min_length=1, max_length=200)

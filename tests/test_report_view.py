@@ -84,3 +84,102 @@ def test_view_computes_confidence_and_strategies():
         {"id": "o1", "field": "headline text", "value": "Buy now", "confidence": 80}]
     assert {r["key"] for r in v["strategy_rows"]} == {"scarcity_urgency", "value_price"}
     assert next(r for r in v["theme_rows"] if r["key"] == "minority")["count"] == 1
+
+
+def test_view_computes_buyer_fit_slices_and_friction_leaks():
+    from app.core.models import PersonaAnswer, PersonaResponse
+    from app.core.pipeline import aggregate
+
+    personas = [
+        Persona(
+            id="p1", segment="skeptic",
+            demographics=PersonaDemographics(age=32, location="Austin"),
+            pain_emphasis="cost", interest_emphasis="coffee",
+            stance="skeptical", price_sensitivity="high",
+            situation="Tracks monthly spend closely",
+            objections=["No guarantee mentioned"],
+            proof_needs=["Third-party taste reviews"],
+        ),
+        Persona(
+            id="p2", segment="skeptic-2",
+            demographics=PersonaDemographics(age=35, location="Austin"),
+            pain_emphasis="cost", interest_emphasis="coffee",
+            stance="skeptical", price_sensitivity="high",
+            objections=["No guarantee mentioned"],
+            proof_needs=["Third-party taste reviews"],
+        ),
+        Persona(
+            id="p3", segment="fan-1",
+            demographics=PersonaDemographics(age=28, location="Austin"),
+            pain_emphasis="speed", interest_emphasis="remote work",
+            stance="receptive", price_sensitivity="low",
+            objections=[], proof_needs=[],
+        ),
+        Persona(
+            id="p4", segment="fan-2",
+            demographics=PersonaDemographics(age=29, location="Austin"),
+            pain_emphasis="speed", interest_emphasis="remote work",
+            stance="receptive", price_sensitivity="low",
+            objections=[], proof_needs=[],
+        ),
+    ]
+    responses = [
+        PersonaResponse(persona_id="p1", answers=[
+            PersonaAnswer(question_id="clarity", rating=4, explanation="clear", evidence_ids=["o1"]),
+            PersonaAnswer(question_id="credibility", rating=2, explanation="unproven", evidence_ids=["o1"]),
+        ]),
+        PersonaResponse(persona_id="p2", answers=[
+            PersonaAnswer(question_id="clarity", rating=4, explanation="clear", evidence_ids=["o1"]),
+            PersonaAnswer(question_id="credibility", rating=2, explanation="unproven", evidence_ids=["o1"]),
+        ]),
+        PersonaResponse(persona_id="p3", answers=[
+            PersonaAnswer(question_id="clarity", rating=5, explanation="clear", evidence_ids=["o1"]),
+            PersonaAnswer(question_id="credibility", rating=5, explanation="solid", evidence_ids=["o1"]),
+        ]),
+        PersonaResponse(persona_id="p4", answers=[
+            PersonaAnswer(question_id="clarity", rating=5, explanation="clear", evidence_ids=["o1"]),
+            PersonaAnswer(question_id="credibility", not_enough_information=True, explanation="no price"),
+        ]),
+    ]
+    result = EvaluationResult(
+        evaluation_id="eval-fit", status="complete",
+        extraction=AdExtraction(observations=[
+            AdObservation(id="o1", field="headline", value="Fast cold brew", evidence_quote="Fast cold brew", confidence=90),
+            AdObservation(id="o2", field="price", value="unknown", confidence=40),
+        ]),
+        personas=PersonaSet(personas=personas),
+        responses=responses,
+        scores=aggregate(responses, ["clarity", "credibility"]),
+        trace=EvaluationTrace(evaluation_id="eval-fit", model="m"),
+    )
+    v = build_report_view(result, ["clarity", "credibility"])
+    assert v["fit"]["stance_gap"] == 2.0  # receptive 5.0 - skeptical 3.0
+    assert v["fit"]["best"]["mean"] == 5.0
+    assert v["fit"]["worst"]["mean"] == 3.0
+    assert v["fit"]["probe_target"] in ("p1", "p2")
+    assert any("Proof gap" in t for t in v["fit"]["takeaways"])
+    assert v["friction"]["missing"] == [{"id": "o2", "field": "price"}]
+    assert v["friction"]["nei_dims"] == [{"label": "Credibility", "nei": 1}]
+    assert v["friction"]["objections"][0]["text"] == "No guarantee mentioned"
+    assert v["friction"]["objections"][0]["count"] == 2
+    assert v["friction"]["proof_needs"][0]["text"] == "Third-party taste reviews"
+    assert v["persona_card_map"]["p1"]["situation"] == "Tracks monthly spend closely"
+
+
+def test_distribution_svg_renders_curves_mean_and_disagreement_color():
+    import base64
+    from app.report.charts import distribution_svg
+    from app.report.view import QUESTION_LABELS, QUESTION_TOOLTIPS
+
+    assert set(QUESTION_TOOLTIPS) == set(QUESTION_LABELS)
+    assert distribution_svg("Clarity", [0, 0, 0, 0, 0]) is None
+    assert distribution_svg("Clarity", [1, 2]) is None
+
+    normal = distribution_svg("Clarity", [0, 1, 2, 5, 4], mean=4.0, disagreement=False)
+    assert normal and normal.startswith("data:image/svg+xml;base64,")
+    svg = base64.b64decode(normal.split(",", 1)[1]).decode("utf-8")
+    assert "<path" in svg and "avg 4.00" in svg and "#3b72f6" in svg
+
+    polarized = distribution_svg("Credibility", [5, 1, 0, 1, 5], mean=3.0, disagreement=True)
+    svg_p = base64.b64decode(polarized.split(",", 1)[1]).decode("utf-8")
+    assert "#d97706" in svg_p and "avg 3.00" in svg_p

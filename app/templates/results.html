@@ -2,8 +2,71 @@
 {% block title %}AdTestPro — Evaluation report{% endblock %}
 {% block crumbs %}<a href="/">Evaluate</a> <span aria-hidden="true">/</span> <span aria-current="page">Report</span>{% endblock %}
 {% block page_title %}Evaluation report{% endblock %}
-{% block page_sub %}Coverage-panel screening. Every number is computed in code; the model never writes a score.{% endblock %}
+{% block page_sub %}Buyer-fit screening brief. Every number is computed in code; the model never writes a score.{% endblock %}
 {% block content %}
 {# Report body is shared verbatim with the PDF (see report_pdf.html). #}
 {% include "_report_sections.html" %}
+
+{% if result and persona_card_map %}
+<script type="application/json" id="probe-data">{{ {
+    "evaluation_id": result.evaluation_id,
+    "ready": ready|default(false),
+    "max_turns": 5,
+    "obs_ids": obs_ids|list|sort,
+    "personas": persona_card_map
+}|tojson }}</script>
+
+<div class="probe-backdrop" id="probe-backdrop" hidden></div>
+<aside class="probe-drawer" id="probe-drawer" role="dialog" aria-modal="true" aria-labelledby="probe-title" hidden>
+    <div class="probe-drawer__head">
+        <div>
+            <p class="small muted" id="probe-eyebrow">Bounded diagnostic probe
+                <span class="tooltip tooltip--start" tabindex="0" role="note"
+                      aria-label="Ask the panel participant directed questions. Replies stay anchored to their objections and the extracted ad — original scores remain frozen.">
+                    <span class="tooltip__icon" aria-hidden="true">ⓘ</span>
+                    <span class="tooltip__text">Ask the panel participant directed questions. Replies stay anchored to their objections and the extracted ad — original scores remain frozen.</span>
+                </span>
+            </p>
+            <h2 class="probe-drawer__title" id="probe-title">Persona</h2>
+            <p class="small muted" id="probe-meta"></p>
+        </div>
+        <button type="button" class="btn btn--ghost btn--sm" id="probe-close" aria-label="Close persona probe">Close</button>
+    </div>
+
+    <div class="probe-banner" role="note">
+        <strong>Exploratory follow-up</strong> — original scores stay frozen. Capped at 5 turns; persona stays anchored to the extracted ad and its stated objections.
+    </div>
+
+    <div class="probe-context" id="probe-context"></div>
+
+    <div class="probe-starters" id="probe-starters" aria-label="Quick diagnostic prompts">
+        <span class="small muted probe-starters__label">Ask directed questions:</span>
+        <button type="button" class="probe-starter"
+                title="Find the single biggest friction stopping this buyer from clicking"
+                data-probe-prompt="What's the #1 reason you wouldn't click this ad?">Biggest blocker?</button>
+        <button type="button" class="probe-starter"
+                title="Pinpoint which claim in the creative triggered skepticism"
+                data-probe-prompt="Which claim in this ad felt least believable, and why?">Least believable claim?</button>
+        <button type="button" class="probe-starter"
+                title="Discover what proof cue (reviews, numbers, guarantee) is missing"
+                data-probe-prompt="What single piece of proof is missing for you to trust this?">Missing proof?</button>
+        <button type="button" class="probe-starter"
+                title="Pre-fill a headline test to see if a rewrite eases this buyer's concern"
+                data-probe-prefill='If the headline instead said: "" — would that address your concern?'>Test a headline rewrite…</button>
+    </div>
+
+    <div class="probe-thread" id="probe-thread" aria-live="polite"></div>
+
+    <form class="probe-form" id="probe-form">
+        <label class="visually-hidden" for="probe-input">Ask this persona a follow-up question</label>
+        <textarea class="textarea probe-input" id="probe-input" rows="2" maxlength="500"
+                  placeholder="Ask why they scored this way, or test a concrete copy/offer change…"></textarea>
+        <div class="probe-form__foot">
+            <span class="small muted tnum" id="probe-turns">0 of 5 turns</span>
+            <button type="submit" class="btn btn--primary btn--sm" id="probe-send">Ask persona</button>
+        </div>
+        <p class="field__error" id="probe-error" role="alert" hidden></p>
+    </form>
+</aside>
+{% endif %}
 {% endblock %}

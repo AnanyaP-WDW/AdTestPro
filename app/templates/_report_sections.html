@@ -1,6 +1,7 @@
 {# Shared report body: included by results.html (web, no `for_pdf`) and
    report_pdf.html (`for_pdf = true`). Every section reads the same view dict,
    so the UI and the PDF cannot disagree on data. #}
+{% macro tip(text, align='') %}{% if not for_pdf %}<span class="tooltip{{ ' tooltip--' + align if align }}" tabindex="0" role="note" aria-label="{{ text }}"><span class="tooltip__icon" aria-hidden="true">ⓘ</span><span class="tooltip__text">{{ text }}</span></span>{% endif %}{% endmacro %}
 {% if error %}
 <div class="alert alert--danger" role="alert">
     <p class="alert__title">{{ error_title|default("Something went wrong") }}</p>
@@ -16,11 +17,11 @@
     {# ------------------------------------------------ status strip #}
     <div class="card status-strip" role="status">
         <span class="badge badge--{{ status_kind }}">{{ status_label }}</span>
-        <span class="status-strip__item">Scale <strong>1–5</strong></span>
-        <span class="status-strip__item">Panel <strong>{{ panel_size }}</strong> personas</span>
-        <span class="status-strip__item">Rating cells <strong>{{ valid_responses }}</strong> valid · <strong>{{ missing_responses }}</strong> missing</span>
+        <span class="status-strip__item">Scale <strong>1–5</strong> {{ tip('Anchored 1 (weakest) to 5 (strongest) rubric ratings — compare dimensions and creative variants rather than obsessing over small decimal differences.', 'start') }}</span>
+        <span class="status-strip__item">Panel <strong>{{ panel_size }}</strong> personas {{ tip('Structured coverage panel spanning your audience pain points, interests, price sensitivity, and skeptical-to-receptive stances.') }}</span>
+        <span class="status-strip__item">Rating cells <strong>{{ valid_responses }}</strong> valid · <strong>{{ missing_responses }}</strong> missing {{ tip('Total persona × dimension ratings collected. Missing or NEI means the creative lacked enough visible detail to judge.') }}</span>
         {% if overall_mean is not none %}
-        <span class="status-strip__item">Overall mean <strong>{{ '%.2f'|format(overall_mean) }}</strong></span>
+        <span class="status-strip__item">Overall mean <strong>{{ '%.2f'|format(overall_mean) }}</strong> {{ tip('Unweighted average across rated dimensions — treat as a directional compass when comparing variants, not a pass/fail grade.', 'end') }}</span>
         {% endif %}
         <span class="status-strip__item muted">Coverage panel — not a representative sample</span>
     </div>
@@ -43,18 +44,22 @@
     {% endif %}
 
     {% if result.trace.warnings %}
-    <div class="alert alert--warn report__section" role="alert">
-        <p class="alert__title">Warnings ({{ result.trace.warnings|length }})</p>
+    <details class="alert alert--warn alert--disclosure report__section" role="region"
+             aria-label="Run warnings" {% if for_pdf %}open{% endif %}>
+        <summary class="alert__summary">
+            <span class="alert__title">Warnings ({{ result.trace.warnings|length }})</span>
+            {% if not for_pdf %}<span class="alert__hint">Click to expand or collapse run advisories</span>{% endif %}
+        </summary>
         <ul class="warnings-list">
             {% for w in result.trace.warnings %}<li>{{ w }}</li>{% endfor %}
         </ul>
-    </div>
+    </details>
     {% endif %}
 
     {# ------------------------------------------------ run context #}
     <section class="card report__section" aria-labelledby="h-context" id="context">
         <div class="card__body">
-            <h2 class="card__title" id="h-context">Run context</h2>
+            <h2 class="card__title" id="h-context">Run context {{ tip('The exact creative, campaign objective, and audience brief this screening was grounded in.', 'start') }}</h2>
             <div class="ctx-grid {% if media_kind in ('banner', 'design') %}ctx-grid--wide{% endif %}" style="margin-top: 12px;">
                 {% if thumb_uri %}
                 <img class="ctx-thumb" src="{{ thumb_uri }}" alt="{{ media_label }} preview">
@@ -81,38 +86,145 @@
 
     {# ------------------------------------------------ at a glance #}
     <section class="report__section" aria-labelledby="h-glance" id="at-a-glance">
-        <h2 class="report__heading" id="h-glance">At a glance</h2>
+        <h2 class="report__heading" id="h-glance">At a glance {{ tip('Your 15-second diagnostic brief: where the ad loses buyers, what already works, and how split the audience is.', 'start') }}</h2>
         <div class="kpi-row">
+            {% if lowest %}
             <div class="card kpi">
-                <p class="kpi__label">Overall mean</p>
-                <p class="kpi__value">{{ '%.2f'|format(overall_mean) if overall_mean is not none else '—' }}</p>
-                <p class="kpi__note">Unweighted across {{ dims|length }} dimension(s)</p>
+                <p class="kpi__label">Primary friction {{ tip('Lowest-scoring dimension — usually your highest-leverage edit before spending ad budget.', 'start') }}</p>
+                <p class="kpi__value">{{ q_labels[lowest.question_id] }}</p>
+                <p class="kpi__note">mean {{ '%.2f'|format(lowest.mean) }}{% if friction.dim_gap %} · −{{ '%.2f'|format(friction.dim_gap) }} below {{ q_labels[highest.question_id] }}{% else %} · n={{ lowest.count }}{% endif %}</p>
             </div>
+            {% endif %}
             {% if highest %}
             <div class="card kpi">
-                <p class="kpi__label">Strongest dimension</p>
+                <p class="kpi__label">Strongest lever {{ tip('Highest-scoring dimension — preserve this hook, visual, or message when iterating on the creative.') }}</p>
                 <p class="kpi__value">{{ q_labels[highest.question_id] }}</p>
                 <p class="kpi__note">mean {{ '%.2f'|format(highest.mean) }} · n={{ highest.count }}</p>
             </div>
             {% endif %}
-            {% if lowest %}
             <div class="card kpi">
-                <p class="kpi__label">Weakest dimension</p>
-                <p class="kpi__value">{{ q_labels[lowest.question_id] }}</p>
-                <p class="kpi__note">mean {{ '%.2f'|format(lowest.mean) }} · n={{ lowest.count }}</p>
-            </div>
-            {% endif %}
-            <div class="card kpi">
-                <p class="kpi__label">Disagreeing dimensions</p>
+                <p class="kpi__label">Audience spread {{ tip('Score gap between receptive and skeptical buyers. A wide gap usually points to a proof gap rather than a hook problem.') }}</p>
+                {% if fit.stance_gap is not none %}
+                <p class="kpi__value">Δ {{ '%.2f'|format(fit.stance_gap|abs) }}</p>
+                <p class="kpi__note">receptive vs. skeptical · {{ disagreement_count }}/{{ dims|length }} disagreeing</p>
+                {% else %}
                 <p class="kpi__value">{{ disagreement_count }}</p>
-                <p class="kpi__note">of {{ dims|length }} — see score detail</p>
+                <p class="kpi__note">of {{ dims|length }} disagreeing dimension(s)</p>
+                {% endif %}
+            </div>
+            <div class="card kpi">
+                <p class="kpi__label">Panel compass (mean) {{ tip('Unweighted average across rated dimensions. Best used to compare Variant A vs. Variant B, not as a standalone grade.', 'end') }}</p>
+                <p class="kpi__value">{{ '%.2f'|format(overall_mean) if overall_mean is not none else '—' }}</p>
+                <p class="kpi__note">Relative compass across {{ dims|length }} dim(s) — compare variants, not grades</p>
             </div>
         </div>
     </section>
 
+    {# ------------------------------------------------ audience fit & friction #}
+    {% if fit.takeaways or fit.slices or friction.has_any %}
+    <section class="report__section" aria-labelledby="h-fit" id="audience-fit">
+        <h2 class="report__heading" id="h-fit">Audience fit &amp; friction <span class="badge">Buyer-slice diagnostics</span> {{ tip('Breaks down frozen panel ratings by buyer type so you can see who this creative resonates with and who bounces.', 'start') }}</h2>
+
+        {% if fit.takeaways %}
+        <div class="card card__body fit-summary">
+            <div class="fit-summary__head">
+                <p class="mini-chart__title" style="margin:0;">Directional readout {{ tip('Deterministic plain-English diagnosis of the main creative leak and best vs. worst-fitting buyer slice.', 'start') }}</p>
+                {% if not for_pdf and fit.probe_target %}
+                <span class="probe-cta-wrap">
+                    <button type="button" class="btn btn--ghost btn--sm" data-probe-persona="{{ fit.probe_target }}">
+                        Probe {{ fit.probe_target }} (highest friction) →
+                    </button>
+                    {{ tip('Ask the panel participant directed questions — find out why they scored low or test a headline tweak while original scores stay frozen.', 'end') }}
+                </span>
+                {% endif %}
+            </div>
+            <ul class="fit-takeaways">
+                {% for line in fit.takeaways %}<li>{{ line }}</li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        {% if fit.slices %}
+        <div class="card card__body" style="margin-top:12px;">
+            <p class="mini-chart__title">Mean score by buyer slice (scale 1–5) {{ tip('Average rating grouped by stance, price sensitivity, pain point, and interest. Amber bars (<3.0) flag segments that bounce.', 'start') }}</p>
+            <div class="mini-charts">
+                {% for grp in fit.slices %}
+                <div class="mini-chart">
+                    <p class="mini-chart__title">{{ grp.title }}</p>
+                    <div class="chart-bars chart-bars--sm" role="img" aria-label="Mean score by {{ grp.title }}">
+                        {% for r in grp.rows %}
+                        <div class="cbar">
+                            <span class="cbar__label" title="{{ r.label }} (n={{ r.count }})">{{ r.label }} <span class="muted">({{ r.count }})</span></span>
+                            <span class="cbar__track"><span class="cbar__bar{{ ' is-warn' if r.mean < 3.0 }}" style="width:{{ r.mean_pct }}%"></span></span>
+                            <span class="cbar__value tnum">{{ '%.2f'|format(r.mean) }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <p class="small muted" style="margin-top:8px;">Amber bars mark buyer slices averaging below 3.0 — inspect their objections or probe a persona directly.</p>
+        </div>
+        {% endif %}
+
+        {% if friction.missing or friction.nei_dims or friction.objections or friction.proof_needs %}
+        <div class="leak-grid" style="margin-top:12px;">
+            {% if friction.missing or friction.nei_dims %}
+            <div class="card card__body">
+                <p class="mini-chart__title">Message &amp; information leaks {{ tip('Essential details (brand, price, offer, CTA) that were unreadable or missing in the creative, forcing buyers to guess.', 'start') }}</p>
+                {% if friction.missing %}
+                <p class="small" style="margin-top:6px;"><strong>Unseen / unknown in creative:</strong>
+                    {% for m in friction.missing %}<a class="ref" href="#obs-{{ m.id }}">{{ m.field }}</a>{{ '' if loop.last else ' ' }}{% endfor %}
+                </p>
+                {% endif %}
+                {% if friction.nei_dims %}
+                <p class="small" style="margin-top:6px;"><strong>Not enough info (NEI) answers:</strong>
+                    {% for n in friction.nei_dims %}<span class="chip">{{ n.label }} ({{ n.nei }})</span>{{ '' if loop.last else ' ' }}{% endfor %}
+                </p>
+                {% endif %}
+                <p class="small muted" style="margin-top:6px;">Missing visible facts (brand, price, offer, CTA) force buyers to guess or bounce.</p>
+            </div>
+            {% endif %}
+
+            {% if friction.objections or friction.proof_needs %}
+            <div class="card card__body">
+                <p class="mini-chart__title">Top objections &amp; proof gaps (personas rating ≤3) {{ tip('Recurring doubts and missing evidence cited by hesitant buyers. Click any persona ID to ask them directed follow-up questions.', 'end') }}</p>
+                {% if friction.objections %}
+                <p class="small" style="margin-top:6px;"><strong>Objections:</strong></p>
+                <ul class="leak-list">
+                    {% for item in friction.objections %}
+                    <li>
+                        {{ item.text }}
+                        {% if not for_pdf %}
+                        {% for pid in item.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button> {% endfor %}
+                        {% else %}<span class="muted">({{ item.persona_ids|join(', ') }})</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if friction.proof_needs %}
+                <p class="small" style="margin-top:8px;"><strong>Missing proof requested:</strong></p>
+                <ul class="leak-list">
+                    {% for item in friction.proof_needs %}
+                    <li>
+                        {{ item.text }}
+                        {% if not for_pdf %}
+                        {% for pid in item.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button> {% endfor %}
+                        {% else %}<span class="muted">({{ item.persona_ids|join(', ') }})</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
     {# ------------------------------------------------ visual summary #}
     <section class="report__section" aria-labelledby="h-visual" id="visual-summary">
-        <h2 class="report__heading" id="h-visual">Visual summary</h2>
+        <h2 class="report__heading" id="h-visual">Visual summary {{ tip('Four visual lenses on the exact same frozen panel ratings: average scores, distribution shapes, per-persona heatmap, and dimension profile.', 'start') }}</h2>
         {% if not for_pdf %}
         <div class="chart-switch" role="radiogroup" aria-label="Choose a chart">
             <input type="radio" name="chartview" id="cv-means" value="means" checked>
@@ -149,24 +261,26 @@
 
             <div class="chart-panel" data-view="distribution">
                 {% if has_ratings %}
-                <div class="stack-list">
+                <div class="dist-graphs">
                     {% for d in dims %}
-                    <div class="stack-row">
-                        <span class="stack-row__label">{{ d.label }}</span>
-                        <div class="stack" role="img" aria-label="{{ d.label }} rating distribution across {{ d.dist_total }} ratings">
-                            {% for k in range(5) %}
-                            <span class="stack__seg seg-{{ k+1 }}{{ ' is-empty' if d.distribution[k] == 0 }}"
-                                  style="width:{{ d.dist_pct[k] }}%" title="{{ d.distribution[k] }} × {{ k+1 }}"></span>
-                            {% endfor %}
+                    <article class="card dist-graph">
+                        <div class="dist-graph__head">
+                            <span class="dist-graph__title">{{ d.label }}</span>
+                            <span class="dist-graph__meta tnum">
+                                n={{ d.count }}{% if d.stdev is not none %} · sd {{ '%.2f'|format(d.stdev) }}{% endif %}{% if d.nei %} · {{ d.nei }} NEI{% endif %}
+                            </span>
                         </div>
-                        <span class="stack-row__n tnum">n={{ d.count }}{% if d.nei %} · {{ d.nei }} NEI{% endif %}</span>
-                    </div>
+                        {% if d.dist_uri %}
+                        <img class="dist-graph__img" src="{{ d.dist_uri }}"
+                             alt="{{ d.label }} rating distribution curve across {{ d.dist_total }} ratings from 1 to 5">
+                        {% else %}
+                        <p class="small muted">No valid ratings for this dimension.</p>
+                        {% endif %}
+                        {% if d.disagreement %}<p class="dist-graph__flag">Polarized panel — inspect minority themes</p>{% endif %}
+                    </article>
                     {% endfor %}
                 </div>
-                <div class="legend">
-                    {% for k in range(5) %}<span class="legend__item"><span class="legend__swatch seg-{{ k+1 }}"></span>{{ k+1 }}</span>{% endfor %}
-                    <span class="chart__note">Share of ratings at each score.</span>
-                </div>
+                <p class="chart__note">Frequency distribution curves across ratings 1 → 5 (dots show persona count at each score; dashed line marks the panel mean; amber = high disagreement).</p>
                 {% else %}<p class="muted">No valid ratings for this run.</p>{% endif %}
             </div>
 
@@ -177,7 +291,11 @@
                         <span class="heatmap__corner"></span>
                         {% for c in heatmap.cols %}<span class="heatmap__col">{{ c }}</span>{% endfor %}
                         {% for row in heatmap.rows %}
+                        {% if not for_pdf %}
+                        <button type="button" class="heatmap__row heatmap__row--btn" data-probe-persona="{{ row.id }}" title="Probe {{ row.id }} — {{ row.segment }} ({{ row.stance }})">{{ row.id }}</button>
+                        {% else %}
                         <span class="heatmap__row" title="{{ row.segment }}">{{ row.id }}</span>
+                        {% endif %}
                         {% for cell in row.cells %}
                         {% if cell.missing %}<span class="heatcell heatcell--missing" title="no answer">–</span>
                         {% elif cell.nei %}<span class="heatcell heatcell--nei" title="not enough information">NEI</span>
@@ -204,7 +322,7 @@
 
     {# ------------------------------------------------ recommendations #}
     <section class="report__section" aria-labelledby="h-recs" id="recommendations">
-        <h2 class="report__heading" id="h-recs">Recommended next actions</h2>
+        <h2 class="report__heading" id="h-recs">Recommended next actions {{ tip('Concrete copy, proof, and layout changes linked directly to visible ad elements and panel objections.', 'start') }}</h2>
         {% if result.recommendations %}
         <div class="card card__body">
             <ol class="rec-list">
@@ -218,12 +336,12 @@
 
     {# ------------------------------------------------ dimension scores #}
     <section class="report__section" aria-labelledby="h-scores" id="scores">
-        <h2 class="report__heading" id="h-scores">Dimension scores <span class="badge">Scale 1–5</span></h2>
+        <h2 class="report__heading" id="h-scores">Dimension scores <span class="badge">Scale 1–5</span> {{ tip('Per-rubric statistics computed in pure Python: mean, median, standard deviation (SD = spread of opinions), and rating counts.', 'start') }}</h2>
         <div class="score-grid">
             {% for q in result.scores.per_question %}
             <article class="card score-card">
                 <div class="score-card__head">
-                    <h3 class="card__title">{{ q_labels.get(q.question_id, q.question_id) }}</h3>
+                    <h3 class="card__title">{{ q_labels.get(q.question_id, q.question_id) }}{% if q_tooltips and q_tooltips.get(q.question_id) %} {{ tip(q_tooltips[q.question_id]) }}{% endif %}</h3>
                     {% if q.disagreement %}<span class="badge badge--warn">High disagreement</span>{% endif %}
                 </div>
                 {% if q.mean is not none %}
@@ -247,7 +365,7 @@
                     </div>
                     {% endfor %}
                 </div>
-                <p class="small muted" style="margin-top:6px;">Ratings 1 → 5{% if q.disagreement %} · range spans the scale, inspect minority themes{% endif %}</p>
+                <p class="small muted" style="margin-top:6px;">Ratings 1 → 5{% if q.disagreement %} · range spans the scale, inspect minority themes{% endif %}{% if q.question_id == 'action_intent' %} · measures next-step clarity, not real-world purchase conversion{% endif %}</p>
                 {% else %}
                 <p class="muted" style="margin-top:8px;">No valid ratings — insufficient evidence for this dimension.</p>
                 {% endif %}
@@ -259,10 +377,10 @@
 
     {# ------------------------------------------------ themes #}
     <section class="report__section" aria-labelledby="h-themes" id="themes">
-        <h2 class="report__heading" id="h-themes">Audience themes</h2>
+        <h2 class="report__heading" id="h-themes">Audience themes {{ tip('Recurring reasons behind the scores. Minority objections are preserved separately instead of averaged away; click any persona ID to probe them.', 'start') }}</h2>
         {% if theme_total %}
         <div class="card card__body" style="margin-bottom:12px;">
-            <p class="mini-chart__title">Sentiment mix</p>
+            <p class="mini-chart__title">Sentiment mix {{ tip('Count of synthesized themes grouped by positive, negative, mixed, or minority buyer reactions.', 'start') }}</p>
             <div class="chart-bars chart-bars--sm" role="img" aria-label="Theme counts by sentiment">
                 {% for r in theme_rows %}
                 <div class="cbar">
@@ -284,7 +402,12 @@
                 </div>
                 <p style="margin-top:8px;font-size:13px;">{{ t.summary }}</p>
                 <p class="small muted" style="margin-top:8px;">
-                    Personas: {{ t.persona_ids|join(', ') if t.persona_ids else '—' }}<br>
+                    Personas:
+                    {% if t.persona_ids %}
+                        {% if not for_pdf %}
+                            {% for pid in t.persona_ids %}<button type="button" class="ref ref--persona" data-probe-persona="{{ pid }}" title="Probe {{ pid }}">{{ pid }}</button>{{ '' if loop.last else ' ' }}{% endfor %}
+                        {% else %}{{ t.persona_ids|join(', ') }}{% endif %}
+                    {% else %}—{% endif %}<br>
                     Evidence:
                     {% for eid in t.evidence_ids %}
                         {% if eid in obs_ids %}<a class="ref" href="#obs-{{ eid }}">{{ eid }}</a>{% else %}<span class="ref ref--missing" title="No matching observation in this run">{{ eid }} unresolved</span>{% endif %}
@@ -302,11 +425,11 @@
     {# ------------------------------------------------ evidence #}
     {% if result.extraction %}
     <section class="report__section" aria-labelledby="h-evidence" id="evidence">
-        <h2 class="report__heading" id="h-evidence">Structured extraction <span class="badge">Observation vs. interpretation</span></h2>
+        <h2 class="report__heading" id="h-evidence">Structured extraction <span class="badge">Observation vs. interpretation</span> {{ tip('Verifiable facts visible in the creative (text, brand, price, CTA) separated from subjective AI reads. Missing items stay unknown.', 'start') }}</h2>
 
         {% if show_confidence %}
         <div class="card card__body" style="margin-bottom:12px;">
-            <p class="mini-chart__title">Observation confidence</p>
+            <p class="mini-chart__title">Observation confidence {{ tip('How clearly the vision model could read each visible element in your creative. Low confidence often signals cluttered text or low contrast.', 'start') }}</p>
             <div class="chart-bars chart-bars--sm" role="img" aria-label="Confidence by observation">
                 {% for o in confidence_rows %}
                 <div class="cbar">
@@ -378,7 +501,7 @@
     {# ------------------------------------------------ panel #}
     {% if result.personas %}
     <section class="report__section" aria-labelledby="h-panel" id="panel">
-        <h2 class="report__heading" id="h-panel">Coverage panel <span class="badge">{{ panel_size }} personas</span></h2>
+        <h2 class="report__heading" id="h-panel">Coverage panel <span class="badge">{{ panel_size }} personas</span> {{ tip('How the synthetic panel was balanced across stances, familiarity, and price sensitivity. Open any persona to read their context or probe them with directed questions.', 'start') }}</h2>
         <div class="card card__body" style="margin-bottom:12px;">
             <p class="small"><strong>Composition.</strong>
                 Stance: {% for k, v in stance_counts.items() %}{{ v }} {{ k }}{{ '' if loop.last else ' · ' }}{% endfor %}
@@ -428,7 +551,13 @@
                             <td>
                                 <details {% if for_pdf %}open{% endif %}>
                                     <summary class="link" style="cursor:pointer;">Profile &amp; answers</summary>
-                                    <p class="small" style="margin-top:6px;"><strong>Needs:</strong> {{ p.needs|join(', ') if p.needs else '—' }}</p>
+                                    {% if p.situation %}<p class="small" style="margin-top:6px;"><strong>Situation:</strong> {{ p.situation }}</p>{% endif %}
+                                    {% if p.job_to_be_done %}<p class="small"><strong>Job to be done:</strong> {{ p.job_to_be_done }}</p>{% endif %}
+                                    {% if p.current_solution %}<p class="small"><strong>Current alternative:</strong> {{ p.current_solution }}</p>{% endif %}
+                                    {% if p.objections %}<p class="small"><strong>Objections:</strong> {{ p.objections|join('; ') }}</p>{% endif %}
+                                    {% if p.proof_needs %}<p class="small"><strong>Proof needs:</strong> {{ p.proof_needs|join('; ') }}</p>{% endif %}
+                                    {% if p.switching_cost %}<p class="small"><strong>Switching cost:</strong> {{ p.switching_cost }}</p>{% endif %}
+                                    <p class="small" style="margin-top:4px;"><strong>Needs:</strong> {{ p.needs|join(', ') if p.needs else '—' }}</p>
                                     <p class="small"><strong>Supplied (from brief):</strong> {{ p.supplied_facts|join('; ') if p.supplied_facts else '—' }}</p>
                                     <ul class="small muted" style="margin:4px 0 8px 16px;">
                                         {% for h in p.inferred_hypotheses %}<li><strong>{{ h.field|replace('_',' ') }}:</strong> {{ h.value }} <em>(basis: {{ h.basis }})</em></li>{% endfor %}
@@ -448,6 +577,11 @@
                                         {% endfor %}
                                     </ul>
                                 </details>
+                                {% if not for_pdf %}
+                                <p class="probe-cta-wrap" style="margin-top:6px;">
+                                    <button type="button" class="btn btn--ghost btn--sm" data-probe-persona="{{ p.id }}" title="Ask {{ p.id }} directed follow-up questions">Probe {{ p.id }} →</button>
+                                </p>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}
@@ -466,7 +600,7 @@
     {# ------------------------------------------------ provenance #}
     <section class="report__section" aria-labelledby="h-provenance" id="provenance">
         <details class="disclosure" {% if for_pdf %}open{% endif %}>
-            <summary>Methodology &amp; run provenance</summary>
+            <summary>Methodology &amp; run provenance {{ tip('Full audit receipt: exact models, prompt versions, token spend, latency, and code revision behind this report.', 'start') }}</summary>
             <div class="disclosure__body small muted">
                 <p>Model {{ result.trace.model }} · pipeline {{ result.trace.pipeline_version }} · revision {{ result.trace.code_revision }} · {{ trace_stats.calls }} provider calls</p>
                 {% if mix_note %}<p style="margin-top:4px;">{{ mix_note }}{% if extraction_models %} · extraction: {{ extraction_models[0] }}{% endif %}</p>{% endif %}
