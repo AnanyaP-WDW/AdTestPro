@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Plain-English end-user tooltips for every report heading, metric parameter, and Bounded Diagnostic Probe control (Web-only, omitted in PDF).
+- Monotone-cubic SVG frequency distribution curve graphs (`1 → 5` with shaded area, point counts, dashed mean line, and amber polarization highlight) in Visual summary → Distribution on Web and PDF.
+- Collapsible/expandable `<details>` run warnings banner (collapsed by default on Web, expanded in PDF).
 - **Buyer-fit & friction diagnostics** on Web and PDF reports: deterministic buyer-slice scoring (by stance, price sensitivity, brief pain points, interests, and familiarity), directional readout, missing creative essentials (`unknown`) + NEI leak summary, and recurring buyer objections/proof gaps.
 - **Bounded Diagnostic Persona Probe** (`POST /api/runs/{evaluation_id}/probe` + slide-over drawer): interrogate any persona from a completed run with anti-sycophancy grounding, frozen original scores, verified evidence links, 4 one-click diagnostic prompts, and a 5-turn cap.
 - Decision-relevant persona specifics (`situation`, `job_to_be_done`, `current_solution`, `objections`, `proof_needs`, `switching_cost`) rendered in Coverage panel profiles on both Web and PDF.
