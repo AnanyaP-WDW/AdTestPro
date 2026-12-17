@@ -28,18 +28,36 @@ def data_uri(svg: str) -> str:
     return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
+def _wrap_label(label: str, max_chars: int = 14) -> list[str]:
+    """Split long multi-word axis labels across two lines so side labels never clip."""
+    if len(label) <= max_chars or " " not in label:
+        return [label]
+    words = label.split()
+    mid = len(label) / 2
+    best_i, best_diff = 1, float("inf")
+    for i in range(1, len(words)):
+        left = " ".join(words[:i])
+        diff = abs(len(left) - mid)
+        if diff < best_diff:
+            best_i, best_diff = i, diff
+    return [" ".join(words[:best_i]), " ".join(words[best_i:])]
+
+
 def radar_svg(labels: Sequence[str], values: Sequence[Optional[float]], *,
-              max_value: float = 5.0, size: int = 260) -> Optional[str]:
+              max_value: float = 5.0, width: int = 380, height: int = 270) -> Optional[str]:
     """Return an SVG data URI for a dimension profile, or None if unusable.
 
     Needs at least 3 axes with values; fewer is not a meaningful polygon.
+    Uses generous horizontal margins so side axis labels (e.g. Credibility,
+    Information sufficiency) never clip on web or PDF.
     """
     points = [(str(label), v) for label, v in zip(labels, values) if v is not None]
     if len(points) < 3 or max_value <= 0:
         return None
 
-    cx = cy = size / 2
-    radius = size * 0.34
+    cx = width / 2
+    cy = height / 2
+    radius = min(width, height) * 0.32
     n = len(points)
     angles = [(-math.pi / 2) + (2 * math.pi * i / n) for i in range(n)]
 
@@ -49,8 +67,8 @@ def radar_svg(labels: Sequence[str], values: Sequence[Optional[float]], *,
     def poly(r: float) -> str:
         return " ".join(f"{x:.1f},{y:.1f}" for x, y in (xy(a, r) for a in angles))
 
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
-             f'width="{size}" height="{size}" role="img">',
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+             f'width="{width}" height="{height}" role="img">',
              f"<title>Dimension profile: "
              + "; ".join(f"{_esc(label)} {v:.2f} of {max_value:g}" for label, v in points)
              + "</title>"]
@@ -72,18 +90,29 @@ def radar_svg(labels: Sequence[str], values: Sequence[Optional[float]], *,
                  'stroke-width="2" stroke-linejoin="round"/>')
     for a, r in zip(angles, data_r):
         x, y = xy(a, r)
-        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.6" fill="{_ACCENT}"/>')
-    # axis labels
+        parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.8" fill="{_ACCENT}"/>')
+    # axis labels (wrapped when long; neutral ink reads on light, dark, and PDF)
     for a, (label, _v) in zip(angles, points):
-        x, y = xy(a, radius * 1.18)
+        x, y = xy(a, radius + 14.0)
         anchor = "middle"
         if x > cx + 2:
             anchor = "start"
         elif x < cx - 2:
             anchor = "end"
-        parts.append(f'<text x="{x:.1f}" y="{y:.1f}" fill="{_INK}" font-size="10" '
-                     f'font-family="sans-serif" text-anchor="{anchor}" '
-                     f'dominant-baseline="middle">{_esc(label)}</text>')
+        lines = _wrap_label(label)
+        if len(lines) == 1:
+            parts.append(f'<text x="{x:.1f}" y="{y:.1f}" fill="{_AXIS}" font-size="11" '
+                         f'font-weight="600" font-family="sans-serif" text-anchor="{anchor}" '
+                         f'dominant-baseline="middle">{_esc(lines[0])}</text>')
+        else:
+            start_y = y - 6.0
+            parts.append(
+                f'<text x="{x:.1f}" y="{start_y:.1f}" fill="{_AXIS}" font-size="10.5" '
+                f'font-weight="600" font-family="sans-serif" text-anchor="{anchor}" '
+                f'dominant-baseline="middle">'
+                f'<tspan x="{x:.1f}" dy="0">{_esc(lines[0])}</tspan>'
+                f'<tspan x="{x:.1f}" dy="12">{_esc(lines[1])}</tspan></text>'
+            )
     parts.append("</svg>")
     return data_uri("".join(parts))
 

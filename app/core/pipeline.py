@@ -831,6 +831,73 @@ def aggregate(responses: list[PersonaResponse], question_ids: list[str]) -> Scor
 
 # ---------------------------------------------------------------- S4: synthesis + critic (text only, scores frozen)
 
+_VALID_SENTIMENTS = {"positive", "negative", "mixed", "minority"}
+
+
+def _normalize_theme(item: Any, fallback_sentiment: str = "mixed") -> Optional[dict]:
+    if not isinstance(item, dict):
+        return None
+    title = str(item.get("title") or item.get("theme") or item.get("name") or item.get("label") or "").strip()
+    summary = str(item.get("summary") or item.get("description") or item.get("explanation") or item.get("detail") or title).strip()
+    if not title:
+        title = summary[:120]
+    if not title or not summary:
+        return None
+    raw_sent = str(item.get("sentiment") or fallback_sentiment or "mixed").strip().lower()
+    sentiment = raw_sent if raw_sent in _VALID_SENTIMENTS else "mixed"
+    pids = item.get("persona_ids") if "persona_ids" in item else item.get("personas", [])
+    eids = item.get("evidence_ids") if "evidence_ids" in item else item.get("evidence", [])
+    return {
+        "title": title[:300],
+        "sentiment": sentiment,
+        "persona_ids": [str(x).strip() for x in (pids or []) if str(x).strip()] if isinstance(pids, list) else [],
+        "evidence_ids": [str(x).strip() for x in (eids or []) if str(x).strip()] if isinstance(eids, list) else [],
+        "summary": summary[:2000],
+    }
+
+
+def _normalize_synthesis(data: Any) -> Any:
+    """Salvage common LLM shape drift in synthesis (e.g. sentiment-keyed theme dicts)."""
+    if not isinstance(data, dict):
+        return data
+    out = dict(data)
+    raw_themes = out.get("themes")
+    flat: list[dict] = []
+    if isinstance(raw_themes, dict):
+        for bucket, items in raw_themes.items():
+            sent = str(bucket).strip().lower()
+            fallback = sent if sent in _VALID_SENTIMENTS else "mixed"
+            if isinstance(items, list):
+                for item in items:
+                    norm = _normalize_theme(item, fallback_sentiment=fallback)
+                    if norm:
+                        flat.append(norm)
+            elif isinstance(items, dict):
+                norm = _normalize_theme(items, fallback_sentiment=fallback)
+                if norm:
+                    flat.append(norm)
+        out["themes"] = flat
+    elif isinstance(raw_themes, list):
+        for item in raw_themes:
+            norm = _normalize_theme(item)
+            if norm:
+                flat.append(norm)
+        out["themes"] = flat
+
+    raw_recs = out.get("recommendations")
+    if isinstance(raw_recs, list):
+        recs: list[str] = []
+        for r in raw_recs:
+            if isinstance(r, str) and r.strip():
+                recs.append(r.strip())
+            elif isinstance(r, dict):
+                txt = str(r.get("recommendation") or r.get("action") or r.get("text") or r.get("suggestion") or "").strip()
+                if txt:
+                    recs.append(txt)
+        out["recommendations"] = recs
+    return out
+
+
 async def synthesize(
     responses: list[PersonaResponse], extraction: AdExtraction, scores: ScoreSummary,
     client=None, trace: Optional[EvaluationTrace] = None,
@@ -843,6 +910,7 @@ async def synthesize(
                              + "\n---\n" + extraction.model_dump_json()),
         prompt_version=PROMPT_VERSIONS["synthesize"], stage="synthesize",
         trace=trace, client=client, temperature=0.3, max_tokens=3000,
+        normalize=_normalize_synthesis,
     )
     # Minority views stay visible: require one when the panel disagrees.
     needs_minority = any(q.disagreement for q in scores.per_question)
@@ -857,6 +925,7 @@ async def synthesize(
             + "\n<repair>The panel disagrees; add the minority view as sentiment 'minority'.</repair>",
             prompt_version=PROMPT_VERSIONS["synthesize"], stage="synthesize_repair",
             trace=trace, client=client, temperature=0.3, max_tokens=3000,
+            normalize=_normalize_synthesis,
         )
     return out
 

@@ -792,3 +792,24 @@ def test_panel_size_persistent_mismatch_fails_persona_invalid():
     res = run(run_pipeline(brief_data=BRIEF, image=make_png(), filename="a.png",
                            content_type="image/png", question_ids=["clarity"], client=fake))
     assert res.status == "persona_invalid"
+
+
+def test_synthesize_salvages_sentiment_grouped_dict_themes():
+    from app.core.pipeline import _normalize_synthesis, SynthesisOutput
+
+    raw = {
+        "themes": {
+            "positive": [{"theme": "Clear value math", "personas": ["p01"],
+                          "evidence": ["o4"], "description": "$19 for 16 cups lands clearly."}],
+            "minority": [{"theme": "Taste skepticism", "persona_ids": ["p07"],
+                          "evidence_ids": ["o4"], "summary": "Wants third-party reviews."}],
+        },
+        "recommendations": [{"action": "Add customer taste ratings near the headline"}],
+    }
+    parsed = SynthesisOutput.model_validate(_normalize_synthesis(raw))
+    assert len(parsed.themes) == 2
+    assert [t.sentiment for t in parsed.themes] == ["positive", "minority"]
+    assert parsed.themes[0].title == "Clear value math"
+    assert parsed.themes[0].persona_ids == ["p01"]
+    assert parsed.themes[0].evidence_ids == ["o4"]
+    assert parsed.recommendations == ["Add customer taste ratings near the headline"]
