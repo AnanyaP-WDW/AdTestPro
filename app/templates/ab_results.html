@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% block title %}AdTestPro — A/B test report{% endblock %}
+{% block crumbs %}<a href="/ab">A/B test</a> <span aria-hidden="true">/</span> <span aria-current="page">Report</span>{% endblock %}
+{% block page_title %}Synthetic A/B test report{% endblock %}
+{% block page_sub %}Within-subject paired comparison with position-swap debiasing and exact small-sample statistical validation.{% endblock %}
+{% block content %}
+{# Report body is shared verbatim with the PDF (see ab_report_pdf.html). #}
+{% include "_ab_report_sections.html" %}
+
+{% if result and persona_card_map %}
+<script type="application/json" id="probe-data">{{ {
+    "evaluation_id": result.evaluation_id,
+    "experiment_type": "ab_test",
+    "label_a": label_a,
+    "label_b": label_b,
+    "ready": ready|default(false),
+    "max_turns": 5,
+    "personas": persona_card_map
+}|tojson }}</script>
+
+<div class="probe-backdrop" id="probe-backdrop" hidden></div>
+<aside class="probe-drawer" id="probe-drawer" role="dialog" aria-modal="true" aria-labelledby="probe-title" hidden>
+    <div class="probe-drawer__head">
+        <div>
+            <p class="small muted" id="probe-eyebrow">Bounded A/B persona probe
+                <span class="tooltip tooltip--start" tabindex="0" role="note"
+                      aria-label="Ask the panel participant directed questions about Variant A vs Variant B. Replies stay anchored to both extractions and their stated objections — all scores and choices remain frozen.">
+                    <span class="tooltip__icon" aria-hidden="true">ⓘ</span>
+                    <span class="tooltip__text">Ask the panel participant directed questions about Variant A vs Variant B. Replies stay anchored to both extractions and their stated objections — all scores and choices remain frozen.</span>
+                </span>
+            </p>
+            <h2 class="probe-drawer__title" id="probe-title">Persona</h2>
+            <p class="small muted" id="probe-meta"></p>
+        </div>
+        <button type="button" class="btn btn--ghost btn--sm" id="probe-close" aria-label="Close persona probe">Close</button>
+    </div>
+
+    <div class="probe-banner" role="note">
+        <strong>Exploratory follow-up</strong> — original A/B ratings and head-to-head choice stay frozen. Capped at 5 turns; persona stays anchored to both creatives.
+    </div>
+
+    <div class="probe-context" id="probe-context"></div>
+
+    <div class="probe-starters" id="probe-starters" aria-label="Quick A/B diagnostic prompts">
+        <span class="small muted probe-starters__label">Ask directed A/B questions:</span>
+        <button type="button" class="probe-starter"
+                title="Pinpoint the decisive difference that drove this buyer's head-to-head pick"
+                data-probe-prompt="What was the single decisive difference that made you pick one creative over the other?">Decisive difference?</button>
+        <button type="button" class="probe-starter"
+                title="Discover elements from the losing creative worth keeping in Variant C"
+                data-probe-prompt="What did the creative you DIDN'T pick actually do better?">What did the other do better?</button>
+        <button type="button" class="probe-starter"
+                title="Test whether combining A's hook with B's proof resolves this buyer's remaining skepticism"
+                data-probe-prompt="If we built a hybrid Variant C combining the best hook from A with the strongest proof from B, what objection would still hold you back?">Test hybrid Variant C</button>
+        <button type="button" class="probe-starter"
+                title="Pre-fill a custom headline or offer test for this buyer"
+                data-probe-prefill='If Variant C instead led with: "" — would that beat both A and B for you?'>Test custom Variant C…</button>
+    </div>
+
+    <div class="probe-thread" id="probe-thread" aria-live="polite"></div>
+
+    <form class="probe-form" id="probe-form">
+        <label class="visually-hidden" for="probe-input">Ask this persona a follow-up question about A vs B</label>
+        <textarea class="textarea probe-input" id="probe-input" rows="2" maxlength="500"
+                  placeholder="Ask why they chose A or B, or test a hybrid Variant C idea…"></textarea>
+        <div class="probe-form__foot">
+            <span class="small muted tnum" id="probe-turns">0 of 5 turns</span>
+            <button type="submit" class="btn btn--primary btn--sm" id="probe-send">Ask persona</button>
+        </div>
+        <p class="field__error" id="probe-error" role="alert" hidden></p>
+    </form>
+</aside>
+{% endif %}
+{% endblock %}

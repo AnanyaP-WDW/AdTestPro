@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from app.core.models import EvaluationResult
+from app.core.models import ABTestResult, EvaluationResult
 from app.core.paths import REPO_ROOT, custom_data_dir, data_dir
 
 logger = logging.getLogger("adtestpro.runs")
@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS runs (
   evaluation_id TEXT PRIMARY KEY,
   created_at TEXT NOT NULL,
   status TEXT NOT NULL,
+  run_type TEXT NOT NULL DEFAULT 'flash_poll',
   panel_size INTEGER NOT NULL,
   question_ids TEXT NOT NULL,
   overall_mean REAL,
@@ -49,13 +50,14 @@ CREATE TABLE IF NOT EXISTS runs (
   missing_responses INTEGER NOT NULL,
   model TEXT NOT NULL,
   thumb_uri TEXT,
+  thumb_uri_b TEXT,
   summary TEXT,
   result_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 """
 
-_LIST_COLS = ("evaluation_id, created_at, status, panel_size, question_ids,"
+_LIST_COLS = ("evaluation_id, created_at, status, run_type, panel_size, question_ids,"
               " overall_mean, valid_responses, missing_responses, model, summary")
 
 
@@ -64,6 +66,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()}
     if "summary" not in cols:
         conn.execute("ALTER TABLE runs ADD COLUMN summary TEXT")
+    if "run_type" not in cols:
+        conn.execute("ALTER TABLE runs ADD COLUMN run_type TEXT NOT NULL DEFAULT 'flash_poll'")
+    if "thumb_uri_b" not in cols:
+        conn.execute("ALTER TABLE runs ADD COLUMN thumb_uri_b TEXT")
 
 
 def summarize_result(result: EvaluationResult) -> str:
@@ -81,6 +87,29 @@ def summarize_result(result: EvaluationResult) -> str:
     return (f"mean {mean_txt} ({top.question_id} {top.mean:.1f} → "
             f"{low.question_id} {low.mean:.1f}) · {len(result.themes)} themes · "
             f"{len(result.recommendations)} recommendations")[:200]
+
+
+def summarize_ab_result(result: ABTestResult) -> str:
+    """One-line A/B summary for the runs list (≤200 chars)."""
+    if result.status != "complete" and not result.status.startswith("complete"):
+        first_warn = (result.trace.warnings or ["no details"])[0]
+        return f"{result.status}: {first_warn}"[:200]
+    st = result.stats
+    verdict_label = {
+        "clear_leader": "clear leader",
+        "directional_lean": "directional lean",
+        "inconclusive": "inconclusive",
+    }.get(st.verdict, st.verdict)
+    lead = (
+        f"{result.label_b} leads" if st.winner == "B"
+        else f"{result.label_a} leads" if st.winner == "A"
+        else "Split panel"
+    )
+    delta_txt = f" · Δ {st.composite_delta:+.2f}" if st.composite_delta is not None else ""
+    return (
+        f"{lead} ({st.wins_b}B-{st.wins_a}A, {st.true_ties + st.position_flipped_ties}T, "
+        f"p={st.sign_test_p:.3f}){delta_txt} · {verdict_label}"
+    )[:200]
 
 
 def connect(path: Optional[Path] = None) -> sqlite3.Connection:
@@ -120,6 +149,7 @@ def save_run(result: EvaluationResult, thumb_uri: Optional[str] = None,
         "evaluation_id": result.evaluation_id,
         "created_at": created,
         "status": result.status,
+        "run_type": "flash_poll",
         "panel_size": len(result.personas.personas) if result.personas else 0,
         "question_ids": json.dumps(qids),
         "overall_mean": scores.overall_mean,
@@ -127,17 +157,60 @@ def save_run(result: EvaluationResult, thumb_uri: Optional[str] = None,
         "missing_responses": scores.missing_responses,
         "model": result.trace.model,
         "thumb_uri": thumb_uri,
+        "thumb_uri_b": None,
         "summary": summarize_result(result),
         "result_json": json.dumps(result.model_dump(mode="json")),
     }
     conn = connect(path)
     try:
         conn.execute(
-            "INSERT OR REPLACE INTO runs (evaluation_id, created_at, status, panel_size,"
+            "INSERT OR REPLACE INTO runs (evaluation_id, created_at, status, run_type, panel_size,"
             " question_ids, overall_mean, valid_responses, missing_responses, model,"
-            " thumb_uri, summary, result_json) VALUES (:evaluation_id, :created_at, :status,"
-            " :panel_size, :question_ids, :overall_mean, :valid_responses,"
-            " :missing_responses, :model, :thumb_uri, :summary, :result_json)", row)
+            " thumb_uri, thumb_uri_b, summary, result_json) VALUES (:evaluation_id, :created_at, :status,"
+            " :run_type, :panel_size, :question_ids, :overall_mean, :valid_responses,"
+            " :missing_responses, :model, :thumb_uri, :thumb_uri_b, :summary, :result_json)", row)
+        conn.commit()
+    finally:
+        conn.close()
+    return result.evaluation_id
+
+
+def save_ab_run(
+    result: ABTestResult,
+    thumb_uri_a: Optional[str] = None,
+    thumb_uri_b: Optional[str] = None,
+    path: Optional[Path] = None,
+) -> str:
+    """INSERT OR REPLACE one terminal A/B test run. Returns the evaluation id."""
+    qids = [d.question_id for d in result.stats.per_dimension] or [
+        q.question_id for q in result.scores_a.per_question
+    ]
+    started = result.trace.started_at
+    created = started.isoformat() if isinstance(started, datetime) else datetime.now(timezone.utc).isoformat()
+    row = {
+        "evaluation_id": result.evaluation_id,
+        "created_at": created,
+        "status": result.status,
+        "run_type": "ab_test",
+        "panel_size": len(result.personas.personas) if result.personas else 0,
+        "question_ids": json.dumps(qids),
+        "overall_mean": result.stats.composite_delta,
+        "valid_responses": result.scores_a.valid_responses + result.scores_b.valid_responses,
+        "missing_responses": result.scores_a.missing_responses + result.scores_b.missing_responses,
+        "model": result.trace.model,
+        "thumb_uri": thumb_uri_a,
+        "thumb_uri_b": thumb_uri_b,
+        "summary": summarize_ab_result(result),
+        "result_json": json.dumps(result.model_dump(mode="json")),
+    }
+    conn = connect(path)
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO runs (evaluation_id, created_at, status, run_type, panel_size,"
+            " question_ids, overall_mean, valid_responses, missing_responses, model,"
+            " thumb_uri, thumb_uri_b, summary, result_json) VALUES (:evaluation_id, :created_at, :status,"
+            " :run_type, :panel_size, :question_ids, :overall_mean, :valid_responses,"
+            " :missing_responses, :model, :thumb_uri, :thumb_uri_b, :summary, :result_json)", row)
         conn.commit()
     finally:
         conn.close()
@@ -153,6 +226,19 @@ def record(result: EvaluationResult, thumb_uri: Optional[str] = None) -> Optiona
         return None
 
 
+def record_ab(
+    result: ABTestResult,
+    thumb_uri_a: Optional[str] = None,
+    thumb_uri_b: Optional[str] = None,
+) -> Optional[str]:
+    """Best-effort A/B save. Storage failures warn and return None — never break a run."""
+    try:
+        return save_ab_run(result, thumb_uri_a=thumb_uri_a, thumb_uri_b=thumb_uri_b)
+    except Exception as e:
+        logger.warning("A/B run record failed: %s", type(e).__name__)
+        return None
+
+
 def get_run(evaluation_id: str, path: Optional[Path] = None) -> dict[str, Any]:
     """Full row with parsed `result` dict. Raises RunRecordError when missing/corrupt."""
     conn = connect(path)
@@ -164,6 +250,7 @@ def get_run(evaluation_id: str, path: Optional[Path] = None) -> dict[str, Any]:
     if row is None:
         raise RunRecordError(f"unknown evaluation id: {evaluation_id}")
     out = dict(row)
+    out["run_type"] = out.get("run_type") or "flash_poll"
     try:
         out["result"] = json.loads(out["result_json"])
         out["question_ids"] = json.loads(out["question_ids"])
@@ -186,6 +273,7 @@ def list_runs(limit: int = 50, offset: int = 0,
     out = []
     for r in rows:
         d = dict(r)
+        d["run_type"] = d.get("run_type") or "flash_poll"
         try:
             d["question_ids"] = json.loads(d["question_ids"])
         except (ValueError, TypeError):

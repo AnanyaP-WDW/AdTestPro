@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+{# Standalone print layout for the A/B test PDF. Shares _ab_report_sections.html verbatim. #}
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AdTestPro A/B report{% if result %} — {{ result.evaluation_id }}{% endif %}</title>
+<meta name="author" content="AdTestPro">
+<meta name="description" content="Synthetic within-subject A/B ad creative screening report">
+<style>{{ app_css|safe }}</style>
+<style>
+  @page {
+    size: A4;
+    margin: 14mm 12mm 15mm;
+    @bottom-center {
+      content: "AdTestPro A/B · " counter(page) " / " counter(pages);
+      color: #63686f; font-size: 9px;
+    }
+  }
+  html, body { background: #fff; color: #16181d; }
+  body { font-size: 11px; padding: 0; margin: 0; }
+  .pdf-shell { max-width: none; margin: 0; padding: 0; }
+  .pdf-cover {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    border-bottom: 3px solid #1e4bc8; padding-bottom: 12px; margin-bottom: 10px;
+  }
+  .pdf-cover__brand { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  .pdf-cover__brand-wrap { display: flex; align-items: center; gap: 10px; }
+  .pdf-cover__logo { width: 36px; height: 36px; }
+  .pdf-cover__tag { font-size: 11px; color: #63686f; margin-top: 2px; }
+  .pdf-cover__meta { text-align: right; font-size: 10px; color: #454a53; }
+  .pdf-cover__meta strong { color: #16181d; }
+  .report__section { break-inside: auto; }
+  .report__heading { break-after: avoid; }
+  .card, .kpi, .ab-creative-card, .ab-verdict { break-inside: avoid; }
+  .table-wrap { overflow: visible; }
+  thead th, tbody th { position: static; box-shadow: none; }
+  details, details > * { display: block; }
+  details > summary { list-style: none; }
+  /* WeasyPrint ignores min-width media queries, so pin fixed print grids. */
+  .kpi-row { grid-template-columns: repeat(4, 1fr); }
+  .ab-creatives-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ab-segment-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ab-synth-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ab-creative-card__thumb { width: 96px; height: 96px; }
+</style>
+</head>
+<body>
+<main class="pdf-shell">
+  <header class="pdf-cover">
+    <div class="pdf-cover__brand-wrap">
+      {% if logo_uri %}<img class="pdf-cover__logo" src="{{ logo_uri }}" alt="">{% endif %}
+      <div>
+        <div class="pdf-cover__brand">AdTestPro</div>
+        <div class="pdf-cover__tag">Synthetic A/B creative screening — paired statistical report</div>
+      </div>
+    </div>
+    {% if result %}
+    <div class="pdf-cover__meta">
+      <div><strong>A/B Report</strong> {{ result.evaluation_id }}</div>
+      <div>{{ result.trace.started_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+      <div>{{ label_a }} vs {{ label_b }} · n={{ panel_size }}</div>
+    </div>
+    {% endif %}
+  </header>
+  {% include "_ab_report_sections.html" %}
+</main>
+</body>
+</html>

@@ -252,3 +252,170 @@ def distribution_svg(
 
     parts.append("</svg>")
     return data_uri("".join(parts))
+
+
+def ab_delta_svg(
+    dims: Sequence[dict],
+    label_a: str = "Creative A",
+    label_b: str = "Creative B",
+    *,
+    width: int = 640,
+) -> Optional[str]:
+    """Diverging paired-delta chart (B - A) with 95% bootstrap CI whiskers.
+
+    Left of 0 favors Creative A; right of 0 favors Creative B. Holm-significant
+    dimensions render in emerald/deep accent with an asterisk. Renders identically
+    in browsers (light/dark) and WeasyPrint PDFs.
+    """
+    rows = [d for d in dims if d.get("mean_delta") is not None]
+    if not rows:
+        return None
+
+    row_h = 34.0
+    pad_l = 148.0
+    pad_r = 78.0
+    pad_t = 34.0
+    pad_b = 26.0
+    height = int(pad_t + len(rows) * row_h + pad_b)
+    plot_w = width - pad_l - pad_r
+    cx = pad_l + plot_w / 2.0
+
+    # Adaptive symmetric x-range so whiskers never clip.
+    extents = [abs(float(d["mean_delta"])) for d in rows]
+    for d in rows:
+        if d.get("ci_low") is not None:
+            extents.append(abs(float(d["ci_low"])))
+        if d.get("ci_high") is not None:
+            extents.append(abs(float(d["ci_high"])))
+    raw_max = max(extents) if extents else 1.0
+    scale = 1.0
+    for step in (1.0, 1.5, 2.0, 2.5, 3.0, 4.0):
+        if raw_max <= step * 0.92:
+            scale = step
+            break
+    else:
+        scale = 4.0
+
+    def x_for(val: float) -> float:
+        clamped = max(-scale, min(scale, val))
+        return cx + (clamped / scale) * (plot_w / 2.0)
+
+    short_a = label_a[:16].rstrip() + ("…" if len(label_a) > 16 else "")
+    short_b = label_b[:16].rstrip() + ("…" if len(label_b) > 16 else "")
+
+    title_bits = "; ".join(
+        f"{d.get('label', d.get('id', ''))} {d['mean_delta']:+.2f}" for d in rows
+    )
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" role="img">',
+        f"<title>Paired score lift ({_esc(label_b)} minus {_esc(label_a)}): {_esc(title_bits)}</title>",
+    ]
+
+    # Top directional headers
+    parts.append(
+        f'<text x="{pad_l + 4:.1f}" y="15" fill="{_AXIS}" font-size="10.5" '
+        f'font-weight="600" font-family="sans-serif" text-anchor="start">'
+        f'← Favors {_esc(short_a)}</text>'
+    )
+    parts.append(
+        f'<text x="{pad_l + plot_w - 4:.1f}" y="15" fill="{_AXIS}" font-size="10.5" '
+        f'font-weight="600" font-family="sans-serif" text-anchor="end">'
+        f'Favors {_esc(short_b)} →</text>'
+    )
+
+    # Vertical gridlines + zero line
+    bottom = pad_t + len(rows) * row_h
+    for tick in (-scale, -scale / 2.0, 0.0, scale / 2.0, scale):
+        tx = x_for(tick)
+        if tick == 0.0:
+            parts.append(
+                f'<line x1="{tx:.1f}" y1="{pad_t - 4:.1f}" x2="{tx:.1f}" y2="{bottom:.1f}" '
+                f'stroke="{_AXIS}" stroke-width="1.3"/>'
+            )
+        else:
+            parts.append(
+                f'<line x1="{tx:.1f}" y1="{pad_t:.1f}" x2="{tx:.1f}" y2="{bottom:.1f}" '
+                f'stroke="{_AXIS}" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2,3"/>'
+            )
+        lbl = "0" if tick == 0.0 else f"{tick:+.1f}"
+        parts.append(
+            f'<text x="{tx:.1f}" y="{height - 8}" fill="{_AXIS}" font-size="10" '
+            f'font-weight="600" font-family="sans-serif" text-anchor="middle">{lbl}</text>'
+        )
+
+    # Rows: diverging bar + 95% bootstrap CI whisker + signed delta readout
+    for idx, d in enumerate(rows):
+        cy = pad_t + idx * row_h + row_h / 2.0
+        delta = float(d["mean_delta"])
+        sig = bool(d.get("significant"))
+        label = str(d.get("label") or d.get("id") or "")
+        if len(label) > 20:
+            label = label[:19] + "…"
+
+        # Subtle horizontal separator
+        if idx > 0:
+            sy = pad_t + idx * row_h
+            parts.append(
+                f'<line x1="{pad_l:.1f}" y1="{sy:.1f}" x2="{pad_l + plot_w:.1f}" y2="{sy:.1f}" '
+                f'stroke="{_AXIS}" stroke-opacity="0.14" stroke-width="1"/>'
+            )
+
+        # Left dimension label
+        parts.append(
+            f'<text x="{pad_l - 10:.1f}" y="{cy:.1f}" fill="{_AXIS}" font-size="11.5" '
+            f'font-weight="600" font-family="sans-serif" text-anchor="end" '
+            f'dominant-baseline="middle">{_esc(label)}</text>'
+        )
+
+        # Bar fill color
+        if delta > 0:
+            bar_color = "#15803d" if sig else "#3b72f6"
+            bar_fill = "rgba(21, 128, 61, 0.30)" if sig else "rgba(59, 114, 246, 0.25)"
+        elif delta < 0:
+            bar_color = "#7c3aed" if sig else "#64748b"
+            bar_fill = "rgba(124, 58, 237, 0.28)" if sig else "rgba(100, 116, 139, 0.25)"
+        else:
+            bar_color = _AXIS
+            bar_fill = "rgba(138, 143, 152, 0.2)"
+
+        x0 = cx
+        x1 = x_for(delta)
+        bx = min(x0, x1)
+        bw = max(2.0, abs(x1 - x0))
+        parts.append(
+            f'<rect x="{bx:.1f}" y="{cy - 7.5:.1f}" width="{bw:.1f}" height="15" rx="3" '
+            f'fill="{bar_fill}" stroke="{bar_color}" stroke-width="1.3"/>'
+        )
+
+        # 95% Bootstrap CI whisker
+        ci_lo = d.get("ci_low")
+        ci_hi = d.get("ci_high")
+        if ci_lo is not None and ci_hi is not None:
+            wx1 = x_for(float(ci_lo))
+            wx2 = x_for(float(ci_hi))
+            parts.append(
+                f'<line x1="{wx1:.1f}" y1="{cy:.1f}" x2="{wx2:.1f}" y2="{cy:.1f}" '
+                f'stroke="{bar_color}" stroke-width="1.6"/>'
+            )
+            for wx in (wx1, wx2):
+                parts.append(
+                    f'<line x1="{wx:.1f}" y1="{cy - 4.5:.1f}" x2="{wx:.1f}" y2="{cy + 4.5:.1f}" '
+                    f'stroke="{bar_color}" stroke-width="1.6"/>'
+                )
+
+        # Point marker on delta
+        parts.append(
+            f'<circle cx="{x1:.1f}" cy="{cy:.1f}" r="3.4" fill="{bar_color}"/>'
+        )
+
+        # Right signed delta + significance star
+        star = "*" if sig else ""
+        parts.append(
+            f'<text x="{pad_l + plot_w + 10:.1f}" y="{cy:.1f}" fill="{bar_color}" font-size="11.5" '
+            f'font-weight="700" font-family="sans-serif" text-anchor="start" '
+            f'dominant-baseline="middle">{delta:+.2f}{star}</text>'
+        )
+
+    parts.append("</svg>")
+    return data_uri("".join(parts))

@@ -17,66 +17,87 @@
   }
 
   /* ------------------------------------------------- form behaviors */
-  var form = document.getElementById("eval-form");
+  var form = document.getElementById("eval-form") || document.getElementById("ab-form");
   if (form) {
+  var isAbForm = form.id === "ab-form";
 
   var fileInput = document.getElementById("image");
   var preview = document.getElementById("image-preview");
   var previewImg = document.getElementById("image-preview-img");
   var previewMeta = document.getElementById("image-preview-meta");
   var fileInfo = document.getElementById("file-info");
-  var errorBox = document.getElementById("form-summary");  var submitBtn = document.getElementById("submit-btn");
+  var errorBox = document.getElementById("form-summary");
+  var submitBtn = document.getElementById("submit-btn");
   var pending = document.getElementById("pending");
   var elapsed = document.getElementById("pending-elapsed");
   var summarySlot = document.getElementById("run-summary");
   var MAX_BYTES = 15 * 1024 * 1024;
 
-  /* image preview + client-side file rules */
-  if (fileInput) {
-    fileInput.addEventListener("change", function (e) {
+  function wireFileSlot(inputEl, prevEl, imgEl, metaEl, infoEl) {
+    if (!inputEl) return { setNotice: function () {}, show: function () {}, hide: function () {} };
+    function setNotice(msg) {
+      if (!infoEl) return;
+      infoEl.textContent = msg;
+      infoEl.hidden = !msg;
+    }
+    function show(f) {
+      if (!prevEl || !imgEl || !metaEl) return;
+      imgEl.src = URL.createObjectURL(f);
+      metaEl.innerHTML = "";
+      var name = document.createElement("strong");
+      name.textContent = f.name;
+      metaEl.appendChild(name);
+      metaEl.appendChild(document.createTextNode(
+        " — " + (f.size / 1048576).toFixed(2) + " MB" +
+        (f.size > 4 * 1024 * 1024 ? " (large files upload slower)" : "")));
+      prevEl.classList.add("is-visible");
+    }
+    function hide() {
+      if (!prevEl) return;
+      prevEl.classList.remove("is-visible");
+      if (imgEl) imgEl.src = "";
+    }
+    inputEl.addEventListener("change", function (e) {
       var f = e.target.files && e.target.files[0];
-      if (!f) { hidePreview(); return; }
+      if (!f) { hide(); return; }
       if (f.type !== "image/png" && f.type !== "image/jpeg") {
-        setFileNotice("Please select a PNG or JPEG image.");
+        setNotice("Please select a PNG or JPEG image.");
         e.target.value = "";
-        hidePreview();
+        hide();
         return;
       }
       if (f.size > MAX_BYTES) {
-        setFileNotice("File exceeds the 15MB limit.");
+        setNotice("File exceeds the 15MB limit.");
         e.target.value = "";
-        hidePreview();
+        hide();
         return;
       }
-      setFileNotice("");
-      showPreview(f);
+      setNotice("");
+      show(f);
     });
+    return { setNotice: setNotice, show: show, hide: hide };
   }
 
-  function setFileNotice(msg) {
-    if (!fileInfo) return;
-    fileInfo.textContent = msg;
-    fileInfo.hidden = !msg;
-  }
+  var slotSingle = wireFileSlot(fileInput, preview, previewImg, previewMeta, fileInfo);
+  var fileInputA = document.getElementById("image_a");
+  var fileInputB = document.getElementById("image_b");
+  var slotA = wireFileSlot(
+    fileInputA,
+    document.getElementById("image-preview-a"),
+    document.getElementById("image-preview-img-a"),
+    document.getElementById("image-preview-meta-a"),
+    document.getElementById("file-info-a")
+  );
+  var slotB = wireFileSlot(
+    fileInputB,
+    document.getElementById("image-preview-b"),
+    document.getElementById("image-preview-img-b"),
+    document.getElementById("image-preview-meta-b"),
+    document.getElementById("file-info-b")
+  );
 
-  function showPreview(f) {
-    if (!preview || !previewImg || !previewMeta) return;
-    previewImg.src = URL.createObjectURL(f);
-    previewMeta.innerHTML = "";
-    var name = document.createElement("strong");
-    name.textContent = f.name;
-    previewMeta.appendChild(name);
-    previewMeta.appendChild(document.createTextNode(
-      " — " + (f.size / 1048576).toFixed(2) + " MB" +
-      (f.size > 4 * 1024 * 1024 ? " (large files upload slower)" : "")));
-    preview.classList.add("is-visible");
-  }
-
-  function hidePreview() {
-    if (!preview) return;
-    preview.classList.remove("is-visible");
-    if (previewImg) previewImg.src = "";
-  }
+  function setFileNotice(msg) { slotSingle.setNotice(msg); }
+  function showPreview(f) { slotSingle.show(f); }
 
   /* question limit: explain instead of silently undoing */
   var boxes = Array.prototype.slice.call(
@@ -101,9 +122,14 @@
     var panel = document.getElementById("persona_count");
     var n = panel ? parseInt(panel.value, 10) || 0 : 0;
     var parts = [];
+    if (isAbForm) parts.push("A vs B");
     parts.push(checked ? checked + (checked === 1 ? " question" : " questions") : "no questions");
     if (n >= 1 && n <= 25) parts.push("panel of " + n);
-    summarySlot.textContent = parts.length ? parts.join(" · ") + " selected" : "";
+    if (isAbForm) {
+      var sw = document.getElementById("swap_debias");
+      parts.push(sw && sw.checked ? "dual-pass swap" : "counterbalanced single-pass");
+    }
+    summarySlot.textContent = parts.length ? parts.join(" · ") : "";
   }
   form.addEventListener("change", updateSummary);
   updateSummary();
@@ -167,6 +193,69 @@
     });
   }
 
+  /* one-click sample A/B test: fills brief + attaches both Northbrew sample creatives */
+  var abSampleBtn = document.getElementById("load-ab-sample-btn");
+  if (abSampleBtn) {
+    abSampleBtn.addEventListener("click", function () {
+      var sample = {
+        creative_kind: "image",
+        label_a: "Control — Skip the $6 line",
+        label_b: "Challenger — 4.9★ + Guarantee",
+        campaign_objective: "Drive starter-pack trial signups from paid social ads",
+        product_description: "Cold-brew coffee concentrate delivered in recyclable glass bottles; makes 16 iced coffees in 10 seconds with zero brewing equipment.",
+        age_min: "25",
+        age_max: "40",
+        location: "Austin, Texas, USA",
+        interests: "specialty coffee, remote work, fitness, sustainability",
+        pain_points: "expensive daily cafe runs, rushed mornings, watery instant coffee",
+        category_familiarity: "regular",
+        price_sensitivity: "medium",
+        brand_familiarity: "unaware",
+        gender_constraint: "",
+        persona_count: "12"
+      };
+      Object.keys(sample).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.value = sample[id];
+      });
+      var sw = document.getElementById("swap_debias");
+      if (sw) sw.checked = true;
+      var sampleQs = { attention: true, clarity: true, relevance: true, credibility: true };
+      boxes.forEach(function (b) { b.checked = !!sampleQs[b.value]; });
+      form.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      if (errorBox) errorBox.hidden = true;
+      updateSummary();
+
+      function attachSample(url, fname, inputEl, slot) {
+        return fetch(url, { cache: "force-cache" })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+          .then(function (blob) {
+            var f = new File([blob], fname, { type: "image/jpeg" });
+            var dt = new DataTransfer();
+            dt.items.add(f);
+            inputEl.files = dt.files;
+            clearFieldError(inputEl);
+            slot.setNotice("");
+            slot.show(f);
+          });
+      }
+
+      if (fileInputA && fileInputB && typeof DataTransfer !== "undefined" && typeof fetch === "function") {
+        abSampleBtn.disabled = true;
+        Promise.all([
+          attachSample("/static/sample-ad.jpg", "northbrew-control-a.jpg", fileInputA, slotA),
+          attachSample("/static/sample-ad-b.jpg", "northbrew-challenger-b.jpg", fileInputB, slotB)
+        ])
+          .catch(function () {
+            slotA.setNotice("Sample brief loaded — attach Creative A & B PNG/JPEG files to run.");
+          })
+          .finally(function () {
+            abSampleBtn.disabled = false;
+          });
+      }
+    });
+  }
+
   /* field errors */
   function setFieldError(control, msg) {
     control.setAttribute("aria-invalid", "true");
@@ -202,6 +291,12 @@
 
     if (fileInput && !fileInput.files.length) {
       flag(fileInput, "Attach the ad image (PNG or JPEG).");
+    }
+    if (fileInputA && !fileInputA.files.length) {
+      flag(fileInputA, "Attach Creative A (PNG or JPEG).");
+    }
+    if (fileInputB && !fileInputB.files.length) {
+      flag(fileInputB, "Attach Creative B (PNG or JPEG).");
     }
     var ageMin = document.getElementById("age_min");
     var ageMax = document.getElementById("age_max");
@@ -339,7 +434,34 @@
 
       function renderContext(p) {
         probeContext.innerHTML = "";
-        if (p.answers && p.answers.length) {
+        if (probeData.experiment_type === "ab_test") {
+          var pick = document.createElement("p");
+          pick.className = "small";
+          var b0 = document.createElement("strong");
+          b0.textContent = "Head-to-head pick: ";
+          pick.appendChild(b0);
+          var pickTxt = p.choice_label || p.choice || "Tie";
+          if (p.position_consistent === false) pickTxt += " (order-flipped → forced tie)";
+          pick.appendChild(document.createTextNode(pickTxt));
+          probeContext.appendChild(pick);
+
+          if (p.answers_a && p.answers_b) {
+            var mapA = {};
+            p.answers_a.forEach(function (a) { mapA[a.question_id] = a; });
+            var rowAb = document.createElement("div");
+            rowAb.className = "probe-scores";
+            p.answers_b.forEach(function (ab) {
+              var aa = mapA[ab.question_id];
+              var ra = aa && aa.rating !== null ? aa.rating : "NEI";
+              var rb = ab.rating !== null ? ab.rating : "NEI";
+              var chip = document.createElement("span");
+              chip.className = "chip";
+              chip.textContent = ab.label + ": A " + ra + " → B " + rb;
+              rowAb.appendChild(chip);
+            });
+            probeContext.appendChild(rowAb);
+          }
+        } else if (p.answers && p.answers.length) {
           var row = document.createElement("div");
           row.className = "probe-scores";
           p.answers.forEach(function (a) {
@@ -448,7 +570,13 @@
         var bits = [p.stance];
         if (p.price_sensitivity) bits.push(p.price_sensitivity + " price sensitivity");
         if (p.category_familiarity) bits.push(p.category_familiarity + " familiarity");
-        if (p.mean !== null && p.mean !== undefined) bits.push("mean " + Number(p.mean).toFixed(2));
+        if (probeData.experiment_type === "ab_test") {
+          if (p.mean_a !== null && p.mean_a !== undefined && p.mean_b !== null && p.mean_b !== undefined) {
+            bits.push("A " + Number(p.mean_a).toFixed(2) + " vs B " + Number(p.mean_b).toFixed(2));
+          }
+        } else if (p.mean !== null && p.mean !== undefined) {
+          bits.push("mean " + Number(p.mean).toFixed(2));
+        }
         probeMeta.textContent = bits.join(" · ");
         setProbeError("");
         renderContext(p);

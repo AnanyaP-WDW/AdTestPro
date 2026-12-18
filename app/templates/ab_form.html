@@ -1,0 +1,297 @@
+{% extends "layout.html" %}
+{% block title %}AdTestPro — Synthetic A/B test{% endblock %}
+{% block crumbs %}<span aria-current="page">A/B test</span>{% endblock %}
+{% block page_title %}Compare two ad creatives (A/B){% endblock %}
+{% block page_sub %}Within-subject paired panel with position-swap debiasing and exact small-sample significance testing (Sign test, Wilcoxon, Holm-Bonferroni).{% endblock %}
+{% block content %}
+
+{% if not ready %}
+<div class="alert alert--warn" role="alert">
+    <p class="alert__title">Provider not configured</p>
+    <p>Missing: {{ (ready_missing if ready_missing else ['Provider API key'])|join(', ') }}.
+    Add an API key on the <a class="link" href="/settings">Settings</a> page and activate it.
+    You cannot run an A/B test until this is resolved.</p>
+</div>
+{% endif %}
+
+{% if submit_error %}
+<div class="error-summary" role="alert" tabindex="-1" id="submit-error">
+    <p class="alert__title">{{ submit_error }}</p>
+    <ul>
+        {% for field, msg in field_errors.items() %}
+        <li><a href="{{ '#section-config' if field == 'question_ids' else '#' + field }}">{{ msg }}</a></li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<div id="form-summary" class="error-summary" role="alert" hidden></div>
+
+<form method="post" action="/ab/evaluate" enctype="multipart/form-data" id="ab-form"
+      novalidate{% if not ready %} data-provider-missing="true"{% endif %}>
+    <div class="grid-2">
+        <aside class="step-rail" aria-label="Form sections">
+            <a class="step-rail__item is-active" href="#section-creatives"><span class="step-rail__num">1</span> Creatives A &amp; B</a>
+            <a class="step-rail__item" href="#section-audience"><span class="step-rail__num">2</span> Shared audience</a>
+            <a class="step-rail__item" href="#section-config"><span class="step-rail__num">3</span> Experiment setup</a>
+            <p class="step-rail__hint">The exact same persona panel and model rotation evaluate both variants so vendor priors cancel inside paired deltas.</p>
+            <button type="button" id="load-ab-sample-btn" class="btn btn--ghost btn--sm step-rail__sample">Load sample A/B test</button>
+        </aside>
+
+        <div class="grid-2__main">
+            <!-- 1 · Creatives A & B -->
+            <section class="card" id="section-creatives" aria-labelledby="h-creatives">
+                <div class="card__body">
+                    <div class="form-section__head">
+                        <span class="form-section__step" aria-hidden="true">Step 1</span>
+                        <h2 class="form-section__title" id="h-creatives">Creatives A &amp; B</h2>
+                    </div>
+                    <p class="form-section__desc">Upload your control and challenger creatives. During head-to-head choice, both are blinded as "Option 1" and "Option 2" to eliminate naming and order bias.</p>
+
+                    <div class="field">
+                        <label class="field__label" for="creative_kind">Creative type</label>
+                        <select class="select" id="creative_kind" name="creative_kind"
+                                {% if field_errors.get('creative_kind') %}aria-invalid="true" aria-describedby="err-creative_kind"{% endif %}>
+                            {% for value, label in [('image', 'Image ad'), ('banner', 'Banner'), ('design', 'Design comp')] %}
+                            <option value="{{ value }}" {% if (creative_kind or 'image') == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if field_errors.get('creative_kind') %}<p class="field__error" id="err-creative_kind">{{ field_errors['creative_kind'] }}</p>{% endif %}
+                    </div>
+
+                    <div class="ab-upload-grid">
+                        <div class="ab-upload-card">
+                            <div class="ab-upload-card__head">
+                                <span class="badge">Variant A</span>
+                                <span class="small muted">Control / Baseline</span>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="label_a">Variant A label</label>
+                                <input class="input" id="label_a" name="label_a" type="text" maxlength="80"
+                                       value="{{ form_values.get('label_a', 'Creative A') }}" placeholder="e.g., Control — Skip the line">
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="image_a">Creative A file <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                                <input class="input" id="image_a" name="image_a" type="file" required
+                                       accept="image/png, image/jpeg" aria-describedby="file-info-a">
+                                <p class="field__error" id="file-info-a" role="status" hidden></p>
+                                {% if field_errors.get('image_a') %}<p class="field__error">{{ field_errors['image_a'] }}</p>{% endif %}
+                                <figure class="preview" id="image-preview-a">
+                                    <img id="image-preview-img-a" alt="Selected Creative A preview">
+                                    <figcaption class="preview__meta" id="image-preview-meta-a"></figcaption>
+                                </figure>
+                            </div>
+                        </div>
+
+                        <div class="ab-upload-card">
+                            <div class="ab-upload-card__head">
+                                <span class="badge badge--ab">Variant B</span>
+                                <span class="small muted">Challenger</span>
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="label_b">Variant B label</label>
+                                <input class="input" id="label_b" name="label_b" type="text" maxlength="80"
+                                       value="{{ form_values.get('label_b', 'Creative B') }}" placeholder="e.g., Challenger — Social proof">
+                            </div>
+                            <div class="field">
+                                <label class="field__label" for="image_b">Creative B file <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                                <input class="input" id="image_b" name="image_b" type="file" required
+                                       accept="image/png, image/jpeg" aria-describedby="file-info-b">
+                                <p class="field__error" id="file-info-b" role="status" hidden></p>
+                                {% if field_errors.get('image_b') %}<p class="field__error">{{ field_errors['image_b'] }}</p>{% endif %}
+                                <figure class="preview" id="image-preview-b">
+                                    <img id="image-preview-img-b" alt="Selected Creative B preview">
+                                    <figcaption class="preview__meta" id="image-preview-meta-b"></figcaption>
+                                </figure>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="field" style="margin-top:14px;">
+                        <label class="field__label" for="campaign_objective">Campaign objective <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                        <input class="input" id="campaign_objective" name="campaign_objective" required maxlength="1000"
+                               placeholder="e.g., Drive starter-pack trial signups from paid social ads"
+                               value="{{ form_values.get('campaign_objective', '') }}"
+                               {% if field_errors.get('campaign_objective') %}aria-invalid="true" aria-describedby="err-campaign_objective"{% endif %}>
+                        {% if field_errors.get('campaign_objective') %}<p class="field__error" id="err-campaign_objective">{{ field_errors['campaign_objective'] }}</p>{% endif %}
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2 · Shared Audience -->
+            <section class="card" id="section-audience" aria-labelledby="h-audience">
+                <div class="card__body">
+                    <div class="form-section__head">
+                        <span class="form-section__step" aria-hidden="true">Step 2</span>
+                        <h2 class="form-section__title" id="h-audience">Shared audience brief</h2>
+                    </div>
+                    <p class="form-section__desc">One coverage panel is built from this brief and shown both creatives independently (within-subject paired design).</p>
+
+                    <div class="field">
+                        <label class="field__label" for="product_description">Product / service <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                        <textarea class="textarea" id="product_description" name="product_description" required maxlength="2000" rows="2"
+                                  placeholder="Describe the product or service advertised…"
+                                  {% if field_errors.get('product_description') %}aria-invalid="true" aria-describedby="err-product_description"{% endif %}>{{ form_values.get('product_description', '') }}</textarea>
+                        {% if field_errors.get('product_description') %}<p class="field__error" id="err-product_description">{{ field_errors['product_description'] }}</p>{% endif %}
+                    </div>
+
+                    <div class="cols cols-3">
+                        <div class="field">
+                            <label class="field__label" for="age_min">Min age <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="number" id="age_min" name="age_min" required min="13" max="100" value="{{ form_values.get('age_min', 25) }}"
+                                   {% if field_errors.get('age_min') %}aria-invalid="true" aria-describedby="err-age_min"{% endif %}>
+                            {% if field_errors.get('age_min') %}<p class="field__error" id="err-age_min">{{ field_errors['age_min'] }}</p>{% endif %}
+                        </div>
+                        <div class="field">
+                            <label class="field__label" for="age_max">Max age <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="number" id="age_max" name="age_max" required min="13" max="100" value="{{ form_values.get('age_max', 40) }}"
+                                   {% if field_errors.get('age_max') %}aria-invalid="true" aria-describedby="err-age_max"{% endif %}>
+                            {% if field_errors.get('age_max') %}<p class="field__error" id="err-age_max">{{ field_errors['age_max'] }}</p>{% endif %}
+                        </div>
+                        <div class="field">
+                            <label class="field__label" for="location">Location <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="text" id="location" name="location" required maxlength="200"
+                                   placeholder="Austin, USA" value="{{ form_values.get('location', '') }}"
+                                   {% if field_errors.get('location') %}aria-invalid="true" aria-describedby="err-location"{% endif %}>
+                            {% if field_errors.get('location') %}<p class="field__error" id="err-location">{{ field_errors['location'] }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="cols cols-2">
+                        <div class="field">
+                            <label class="field__label" for="interests">Interests <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="text" id="interests" name="interests" required
+                                   placeholder="specialty coffee, remote work" value="{{ form_values.get('interests', '') }}"
+                                   {% if field_errors.get('interests') %}aria-invalid="true" aria-describedby="err-interests"{% endif %}>
+                            {% if field_errors.get('interests') %}<p class="field__error" id="err-interests">{{ field_errors['interests'] }}</p>{% endif %}
+                        </div>
+                        <div class="field">
+                            <label class="field__label" for="pain_points">Pain points <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="text" id="pain_points" name="pain_points" required
+                                   placeholder="expensive daily cafe runs, rushed mornings" value="{{ form_values.get('pain_points', '') }}"
+                                   {% if field_errors.get('pain_points') %}aria-invalid="true" aria-describedby="err-pain_points"{% endif %}>
+                            {% if field_errors.get('pain_points') %}<p class="field__error" id="err-pain_points">{{ field_errors['pain_points'] }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label class="field__label" for="category_familiarity">Category familiarity <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                        <select class="select" id="category_familiarity" name="category_familiarity" required>
+                            <option value="new" {% if form_values.get('category_familiarity', 'casual') == 'new' %}selected{% endif %}>New to the category</option>
+                            <option value="casual" {% if form_values.get('category_familiarity', 'casual') == 'casual' %}selected{% endif %}>Casual</option>
+                            <option value="regular" {% if form_values.get('category_familiarity', 'casual') == 'regular' %}selected{% endif %}>Regular</option>
+                            <option value="expert" {% if form_values.get('category_familiarity', 'casual') == 'expert' %}selected{% endif %}>Expert</option>
+                        </select>
+                    </div>
+
+                    <details class="disclosure" {% if form_values.get('price_sensitivity') or form_values.get('brand_familiarity') or form_values.get('gender_constraint') %}open{% endif %}>
+                        <summary>Advanced targeting (optional)</summary>
+                        <div class="details-disclosure__body disclosure__body">
+                            <div class="cols cols-3">
+                                <div class="field">
+                                    <label class="field__label" for="price_sensitivity">Price sensitivity</label>
+                                    <select class="select" id="price_sensitivity" name="price_sensitivity">
+                                        <option value="">Not specified</option>
+                                        {% for v in ('low', 'medium', 'high') %}
+                                        <option value="{{ v }}" {% if form_values.get('price_sensitivity') == v %}selected{% endif %}>{{ v|capitalize }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="brand_familiarity">Brand familiarity</label>
+                                    <select class="select" id="brand_familiarity" name="brand_familiarity">
+                                        <option value="">Not specified</option>
+                                        {% for v in ('unaware', 'aware', 'customer', 'loyal') %}
+                                        <option value="{{ v }}" {% if form_values.get('brand_familiarity') == v %}selected{% endif %}>{{ v|capitalize }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label class="field__label" for="gender_constraint">Gender constraint</label>
+                                    <input class="input" type="text" id="gender_constraint" name="gender_constraint" maxlength="100"
+                                           placeholder="Blank = no constraint" value="{{ form_values.get('gender_constraint', '') }}">
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </section>
+
+            <!-- 3 · Experiment setup -->
+            <section class="card" id="section-config" aria-labelledby="h-config">
+                <div class="card__body">
+                    <div class="form-section__head">
+                        <span class="form-section__step" aria-hidden="true">Step 3</span>
+                        <h2 class="form-section__title" id="h-config">Experiment setup</h2>
+                    </div>
+                    <p class="form-section__desc">Every persona independently rates Creative A and Creative B on these rubrics, then makes a blinded head-to-head choice.</p>
+
+                    <fieldset>
+                        <legend class="field__label">Rubric dimensions <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required, up to 5)</span></legend>
+                        <div class="cols cols-2">
+                            {% set q_hints = {
+                                'attention': 'Does the ad stop the scroll?',
+                                'clarity': 'Is the message understood?',
+                                'relevance': 'Does it fit persona needs?',
+                                'credibility': 'Is it believed?',
+                                'action_intent': 'Would they act on it?',
+                                'brand_salience': 'Is the brand unmistakable?',
+                                'distinctiveness': 'Does it stand out from the category?',
+                                'emotional_response': 'How does it make them feel?',
+                                'memorability': 'Would they remember it tomorrow?',
+                                'information_sufficiency': 'Can they judge whether it is for them?'
+                            } %}
+                            {% for qid in question_ids_list %}
+                            <label class="choice">
+                                <input type="checkbox" name="question_ids" value="{{ qid }}"
+                                       {% if (selected_questions is defined and qid in selected_questions) or (selected_questions is not defined and qid in ('attention', 'clarity', 'relevance', 'credibility')) %}checked{% endif %}>
+                                <span>
+                                    <span class="choice__title">{{ qid|replace('_', ' ')|capitalize }}</span><br>
+                                    <span class="choice__hint">{{ q_texts[qid] }} · {{ q_hints[qid] }}</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <p class="field__error" data-question-error hidden></p>
+                    </fieldset>
+
+                    <div class="cols cols-2" style="margin-top:14px;">
+                        <div class="field">
+                            <label class="field__label" for="persona_count">Panel size <span class="field__req" aria-hidden="true">*</span><span class="visually-hidden">(required)</span></label>
+                            <input class="input" type="number" id="persona_count" name="persona_count" required
+                                   min="1" max="{{ persona_count_max }}" value="{{ form_values.get('persona_count', persona_count_default) }}"
+                                   aria-describedby="persona-count-help">
+                            <p class="field__help" id="persona-count-help">12–25 personas recommended for reliable statistical power (panels under 8 trigger a low-power warning).</p>
+                            {% if field_errors.get('persona_count') %}<p class="field__error">{{ field_errors['persona_count'] }}</p>{% endif %}
+                        </div>
+
+                        <div class="field">
+                            <label class="field__label" for="swap_debias">Position-swap debiasing</label>
+                            <label class="choice" for="swap_debias">
+                                <input type="checkbox" id="swap_debias" name="swap_debias" value="true" {% if swap_debias is not defined or swap_debias %}checked{% endif %}>
+                                <span>
+                                    <span class="choice__title">Dual-pass position swap (recommended)</span><br>
+                                    <span class="choice__hint">Every persona sees (A,B) and (B,A); order flips become ties and report position consistency (Zheng et al.). Uncheck for faster counterbalanced single-pass.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="action-bar">
+                <p class="action-bar__summary" id="run-summary" aria-live="polite"></p>
+                <button type="submit" id="submit-btn" class="btn btn--primary" {% if not ready %}disabled{% endif %}>Run A/B test</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="card pending" id="pending" role="status">
+    <div class="pending__spinner" aria-hidden="true"></div>
+    <p class="pending__title">Running your synthetic A/B test…</p>
+    <p class="pending__note">Extracting Creative A &amp; B, collecting independent pointwise scores, running position-swapped head-to-head comparisons, and computing exact statistics. You can leave this page — reopening brings you back to the live view.</p>
+    <p class="pending__elapsed tnum" id="pending-elapsed"></p>
+</div>
+
+{% endblock %}

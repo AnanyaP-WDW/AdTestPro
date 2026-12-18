@@ -91,6 +91,7 @@ Use AdTestPro to screen directions quickly and bring your strongest candidates t
 | Capability | Details |
 |---|---|
 | **Flash-poll workflow** | Upload → define audience → score → iterate in 1–3 minutes. Supports **image ads**, **display banners** (judged at slot scale), and **design comps**. |
+| **Synthetic A/B creative testing** | Compare Creative A vs. Creative B on the **exact same coverage panel** (`/ab` or `POST /api/ab-tests`) with paired-model vendor debiasing, blinded dual-pass position-swap choice (`Option 1`/`Option 2`), exact non-parametric stats (Sign test, Wilcoxon DP, Holm-Bonferroni, paired bootstrap 95% CI), segment split breakdowns, and A/B persona probing. |
 | **Coverage panel, not fake people** | 1–25 personas (default 12) spanning your pain points, interests, familiarity, price sensitivity, and skeptical→receptive stance — each with concrete situation, job-to-be-done, current alternative, objections, proof needs, and switching cost. Every fact traces to `supplied` vs. `inferred (hypothesis + basis)`. No fake names, no sensitive attributes. |
 | **Stable 1–5 rubrics** | Bank of ten anchored rubrics: *attention, clarity, relevance, credibility, action intent, brand salience, distinctiveness, emotional response, memorability, information sufficiency* (pick up to 5 per run). |
 | **Multi-model debias hedge** | Rotate models across personas during scoring (`ADTESTPRO_MODELS`) plus a dedicated vision model (`ADTESTPRO_IMAGE_MODEL`) for image extraction. |
@@ -209,6 +210,8 @@ Returns a single `EvaluationResult` JSON payload (`status`, `brief`, `personas`,
 `responses`, `scores.per_question`, `themes`, `recommendations`, `uncertainty`, and `trace`).
 Send an optional `X-Idempotency-Key` header for safe replays. Interactive OpenAPI docs live at `/docs`.
 
+To run a within-subject **Synthetic A/B test** via API, post `image_a` and `image_b` to `POST /api/ab-tests` (supports `label_a`, `label_b`, `swap_debias=true|false`, and `X-Idempotency-Key`), returning `ABTestResult` with exact Sign test, Wilcoxon, Holm-Bonferroni, and paired bootstrap CIs.
+
 Typical cost: **~$0.05–0.15** for a 12-persona × 3-question run on `openai/gpt-4o-mini`, scaling with panel size and question count.
 
 <a id="self-hosting"></a>
@@ -253,7 +256,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **240 offline tests** (`python -m pytest tests/ -q`) exercise the entire pipeline, API, security boundary, report views, and PDF export with zero network access
+- **258 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, and PDF export with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding
@@ -278,6 +281,9 @@ claim of population representativeness.
 6. Focus Agent: LLM Virtual Focus Group (2024) — <https://arxiv.org/html/2409.01907>
 7. ADVI-SOR (ACL Industry'26) — <https://aclanthology.org/2026.acl-industry.28.pdf>
 8. TRADE (ACL'24) — <https://aclanthology.org/2024.acl-short.77.pdf>
+9. SimAB: Persona-Conditioned Synthetic A/B Testing (Rieder et al., ETH Zurich & Adobe Research)
+10. Judging LLM-as-a-Judge / Position-Swap Debiasing (Zheng et al., NeurIPS'23; Wang et al., ACL'23/24)
+11. Pairwise or Pointwise? Hybrid Evaluation Robustness (Tripathi et al., COLM'25)
 
 </details>
 
@@ -300,7 +306,7 @@ claim of population representativeness.
 | Static creatives: image ad, display banner (slot-scale), design comp | **Shipped** |
 | User-defined panel size (1–25) & multi-model debias hedge | **Shipped** |
 | Saved runs, live progress view, print-ready PDF export | **Shipped** |
-| Side-by-side A/B creative comparison | Planned — score two creatives against the same brief in one view |
+| Side-by-side A/B creative comparison (within-subject + exact stats) | **Shipped** |
 | GIF / short video (sampled frames, visual-only) | Planned |
 | Headless flash-poll endpoint (`POST /api/flash`) | Planned — lightweight CI/CD and ad-builder integration |
 | Human-panel calibration for benchmark gates | **Blocked on human data** |

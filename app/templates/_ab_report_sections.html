@@ -1,0 +1,433 @@
+{# Shared A/B test report body. Included by both ab_results.html and ab_report_pdf.html. #}
+{% set is_pdf = for_pdf|default(false) %}
+{% macro tip(text, pos='') -%}
+{%- if not is_pdf and text -%}
+<span class="tooltip{{ ' tooltip--' + pos if pos else '' }}" tabindex="0" role="note" aria-label="{{ text }}">
+    <span class="tooltip__icon" aria-hidden="true">ⓘ</span>
+    <span class="tooltip__text">{{ text }}</span>
+</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% if error %}
+<div class="alert alert--danger" role="alert">
+    <p class="alert__title">{{ error_title or 'A/B test unavailable' }}</p>
+    <p>{{ error }}</p>
+    <p style="margin-top:8px;"><a class="link" href="/ab">Start a new A/B test</a></p>
+</div>
+{% elif result %}
+
+<div class="report">
+    <!-- 1 · Verdict Banner -->
+    <section class="card ab-verdict ab-verdict--{{ verdict_tone }}" aria-labelledby="h-verdict">
+        <div class="card__body">
+            <div class="ab-verdict__top">
+                <div>
+                    <div class="ab-verdict__badges">
+                        <span class="badge badge--ab">Synthetic A/B test</span>
+                        <span class="badge badge--{{ 'ok' if verdict_tone == 'ok' else 'warn' if verdict_tone == 'warn' else 'neutral' }}">{{ confidence_label }}</span>
+                        <span class="badge {{ 'badge--ok' if status_kind == 'ok' else 'badge--warn' if status_kind == 'warn' else 'badge--danger' }}">{{ status_label }}</span>
+                        {{ tip(stat_tooltips.verdict, 'start') }}
+                    </div>
+                    <h2 class="ab-verdict__title" id="h-verdict">{{ verdict_title }}</h2>
+                    <p class="small muted ab-verdict__sub">{{ verdict_subtitle }}</p>
+                </div>
+                {% if not is_pdf %}
+                <div class="ab-verdict__actions">
+                    {% if pdf_available %}
+                    <a class="btn btn--ghost btn--sm" href="/runs/{{ result.evaluation_id }}/report.pdf" target="_blank" rel="noopener">Download PDF</a>
+                    {% endif %}
+                    <a class="btn btn--primary btn--sm" href="/ab">New A/B test</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Collapsible warnings -->
+    {% if result.trace.warnings %}
+    <details class="alert alert--warn warnings-disclosure" {% if is_pdf %}open{% endif %}>
+        <summary class="warnings-disclosure__summary">
+            <span><strong>{{ result.trace.warnings|length }}</strong> run {{ 'warning' if result.trace.warnings|length == 1 else 'warnings' }} — click to inspect</span>
+        </summary>
+        <ul class="warnings-list">
+            {% for w in result.trace.warnings %}
+            <li>{{ w }}</li>
+            {% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+
+    <!-- 2 · Side-by-Side Creatives A vs B -->
+    <section class="report__section" aria-labelledby="h-creatives">
+        <div class="report__heading">
+            <h2 id="h-creatives">Creatives compared</h2>
+            <p class="small muted">{{ media_label }} · Shared panel of {{ panel_size }} personas · {{ 'Dual-pass position swap' if result.swap_debias else 'Counterbalanced single-pass' }}</p>
+        </div>
+        <div class="ab-creatives-grid">
+            <article class="card ab-creative-card{% if stats.winner == 'A' %} ab-creative-card--leader{% endif %}">
+                <div class="card__body ab-creative-card__body">
+                    {% if thumb_uri_a %}
+                    <img class="ab-creative-card__thumb" src="{{ thumb_uri_a }}" alt="{{ label_a }}">
+                    {% endif %}
+                    <div class="ab-creative-card__info">
+                        <div class="ab-creative-card__head">
+                            <span class="badge">Variant A</span>
+                            {% if stats.winner == 'A' %}<span class="badge badge--ok">Leader</span>{% endif %}
+                        </div>
+                        <h3 class="ab-creative-card__name">{{ label_a }}</h3>
+                        <p class="small muted tnum">
+                            Composite: <strong>{{ composite_a_fmt }}</strong> / 5 ·
+                            Head-to-head wins: <strong>{{ stats.wins_a }}</strong>
+                            {% if media_a_dims %} · {{ media_a_dims }}{% endif %}
+                        </p>
+                        {% if strategies_a %}
+                        <div class="ab-chip-row">
+                            {% for s in strategies_a %}<span class="chip">{{ s }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </article>
+
+            <article class="card ab-creative-card{% if stats.winner == 'B' %} ab-creative-card--leader{% endif %}">
+                <div class="card__body ab-creative-card__body">
+                    {% if thumb_uri_b %}
+                    <img class="ab-creative-card__thumb" src="{{ thumb_uri_b }}" alt="{{ label_b }}">
+                    {% endif %}
+                    <div class="ab-creative-card__info">
+                        <div class="ab-creative-card__head">
+                            <span class="badge badge--ab">Variant B</span>
+                            {% if stats.winner == 'B' %}<span class="badge badge--ok">Leader</span>{% endif %}
+                        </div>
+                        <h3 class="ab-creative-card__name">{{ label_b }}</h3>
+                        <p class="small muted tnum">
+                            Composite: <strong>{{ composite_b_fmt }}</strong> / 5 ·
+                            Head-to-head wins: <strong>{{ stats.wins_b }}</strong>
+                            {% if media_b_dims %} · {{ media_b_dims }}{% endif %}
+                        </p>
+                        {% if strategies_b %}
+                        <div class="ab-chip-row">
+                            {% for s in strategies_b %}<span class="chip">{{ s }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </article>
+        </div>
+    </section>
+
+    <!-- 3 · Headline Statistical KPIs -->
+    <section class="report__section" aria-labelledby="h-kpis">
+        <div class="report__heading">
+            <h2 id="h-kpis">Statistical validation summary</h2>
+            <p class="small muted">All p-values, confidence intervals, and verdicts are computed deterministically in Python before synthesis runs.</p>
+        </div>
+        <div class="kpi-row">
+            <div class="kpi">
+                <p class="kpi__label">Head-to-head preference {{ tip(stat_tooltips.head_to_head, 'start') }}</p>
+                <p class="kpi__val tnum">{{ stats.wins_b }}B – {{ stats.wins_a }}A</p>
+                <p class="kpi__sub tnum">
+                    {{ total_ties }} {{ 'tie' if total_ties == 1 else 'ties' }} ·
+                    Sign test {{ sign_test_p_clause }} {{ tip(stat_tooltips.sign_test) }}<br>
+                    B share 95% CI: {{ win_ci_pct }} {{ tip(stat_tooltips.wilson_ci) }}
+                </p>
+            </div>
+            <div class="kpi">
+                <p class="kpi__label">Composite lift (B − A) {{ tip(stat_tooltips.composite_delta) }}</p>
+                <p class="kpi__val tnum">{{ composite_delta_fmt }}</p>
+                <p class="kpi__sub tnum">
+                    95% CI {{ composite_ci_fmt }}<br>
+                    Wilcoxon {{ composite_p_clause }} {{ tip(stat_tooltips.wilcoxon_p) }}
+                </p>
+            </div>
+            <div class="kpi">
+                <p class="kpi__label">Position consistency {{ tip(stat_tooltips.position_consistency) }}</p>
+                <p class="kpi__val tnum">{{ consistency_pct }}%</p>
+                <p class="kpi__sub tnum">
+                    {% if result.swap_debias %}
+                    {{ stats.position_flipped_ties }} order {{ 'flip' if stats.position_flipped_ties == 1 else 'flips' }} forced to tie
+                    {% else %}
+                    Counterbalanced single-pass mode
+                    {% endif %}
+                </p>
+            </div>
+            <div class="kpi">
+                <p class="kpi__label">Holm-significant rubrics {{ tip(stat_tooltips.holm_p, 'end') }}</p>
+                <p class="kpi__val tnum">{{ significant_dims_count }} / {{ dim_rows|length }}</p>
+                <p class="kpi__sub">
+                    Holm-Bonferroni FWER &alpha; = 0.05<br>
+                    Panel n = {{ panel_size }}{% if stats.low_power_warning %} (low power){% endif %}
+                </p>
+            </div>
+        </div>
+
+        {% if stats.decisive_n > 0 %}
+        <div class="card" style="margin-top:12px;">
+            <div class="card__body">
+                <div class="ab-bar-head small">
+                    <span><strong>{{ label_a }}</strong>: {{ stats.wins_a }} ({{ win_share_a_pct }}% decisive)</span>
+                    <span class="muted">{{ total_ties }} {{ 'tie' if total_ties == 1 else 'ties' }} ({{ stats.position_flipped_ties }} swapped-order)</span>
+                    <span><strong>{{ label_b }}</strong>: {{ stats.wins_b }} ({{ win_share_b_pct }}% decisive)</span>
+                </div>
+                <div class="ab-split-bar" role="img" aria-label="{{ label_a }} {{ win_share_a_pct }}% vs {{ label_b }} {{ win_share_b_pct }}% of decisive choices">
+                    <div class="ab-split-bar__a" style="width: {{ win_share_a_pct }}%;"></div>
+                    <div class="ab-split-bar__b" style="width: {{ win_share_b_pct }}%;"></div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- 4 · Per-Dimension Paired Lift (SVG + Exact Stats Table) -->
+    {% if dim_rows %}
+    <section class="report__section" aria-labelledby="h-dims">
+        <div class="report__heading">
+            <h2 id="h-dims">Dimension-by-dimension paired lift</h2>
+            <p class="small muted">Within-subject paired differences (B − A) with 95% bootstrap CIs and exact Wilcoxon + Holm-Bonferroni significance (* indicates p<sub>Holm</sub> &lt; 0.05).</p>
+        </div>
+
+        {% if delta_svg_uri %}
+        <div class="card ab-delta-card">
+            <div class="card__body ab-delta-card__body">
+                <img class="ab-delta-svg" src="{{ delta_svg_uri }}" alt="Paired score lift chart comparing {{ label_a }} and {{ label_b }}">
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="table-wrap" style="margin-top:12px;" tabindex="0" role="region" aria-label="Per-dimension statistical comparison table">
+            <table>
+                <caption class="visually-hidden">Paired score comparison per dimension with exact Wilcoxon and Holm-Bonferroni p-values</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Dimension</th>
+                        <th scope="col" class="tnum">Paired n</th>
+                        <th scope="col" class="tnum">Mean A</th>
+                        <th scope="col" class="tnum">Mean B</th>
+                        <th scope="col" class="tnum">Δ (B − A) {{ tip(stat_tooltips.paired_delta) }}</th>
+                        <th scope="col" class="tnum">95% CI {{ tip(stat_tooltips.bootstrap_ci) }}</th>
+                        <th scope="col" class="tnum">Effect r {{ tip(stat_tooltips.effect_r) }}</th>
+                        <th scope="col" class="tnum">Wilcoxon p {{ tip(stat_tooltips.wilcoxon_p) }}</th>
+                        <th scope="col" class="tnum">Holm p {{ tip(stat_tooltips.holm_p, 'end') }}</th>
+                        <th scope="col">Signal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in dim_rows %}
+                    <tr>
+                        <td><strong>{{ d.label }}</strong> {{ tip(d.tooltip, 'start') }}</td>
+                        <td class="tnum">{{ d.n_paired }}</td>
+                        <td class="tnum">{{ d.mean_a_fmt }}</td>
+                        <td class="tnum">{{ d.mean_b_fmt }}</td>
+                        <td class="tnum"><strong>{{ d.delta_fmt }}</strong></td>
+                        <td class="tnum small muted ab-nowrap">{{ d.ci_fmt }}</td>
+                        <td class="tnum small">{{ d.effect_r_fmt }}</td>
+                        <td class="tnum small">{{ d.wilcoxon_p_fmt }}</td>
+                        <td class="tnum small ab-nowrap">{% if d.significant %}<strong>{{ d.holm_p_fmt }} *</strong>{% else %}{{ d.holm_p_fmt }}{% endif %}</td>
+                        <td class="ab-nowrap">
+                            {% if d.significant %}
+                            <span class="badge badge--ok" title="{{ d.winner_label }}">{{ d.winner }} leads (sig.)</span>
+                            {% elif d.winner != 'tie' %}
+                            <span class="chip" title="{{ d.winner_label }}">Leans {{ d.winner }}</span>
+                            {% else %}
+                            <span class="small muted">Parity</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 5 · Buyer Segment Splits -->
+    {% if segment_splits %}
+    <section class="report__section" aria-labelledby="h-segments">
+        <div class="report__heading">
+            <h2 id="h-segments">Segment split breakdown {{ tip(stat_tooltips.segment_split) }}</h2>
+            <p class="small muted">Do different buyer slices prefer different creatives? Great for audience-matched ad sets.</p>
+        </div>
+        {% if has_divergent_segments %}
+        <div class="alert alert--warn" role="note" style="margin-bottom:12px;">
+            <p class="alert__title">Divergent buyer preferences detected</p>
+            <p>Different segments favored different creatives. Rather than declaring one universal winner, consider matching each variant to its winning audience slice.</p>
+        </div>
+        {% endif %}
+        <div class="ab-segment-grid">
+            {% for slice in segment_splits %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">{{ slice.title }}</h3>
+                    <table class="ab-mini-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Slice</th>
+                                <th scope="col" class="tnum">n</th>
+                                <th scope="col" class="tnum">Wins (A / B / T)</th>
+                                <th scope="col" class="tnum">Δ (B−A)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in slice.rows %}
+                            <tr>
+                                <td>{{ r.label }}</td>
+                                <td class="tnum">{{ r.count }}</td>
+                                <td class="tnum">{{ r.wins_a }} / {{ r.wins_b }} / {{ r.ties }}</td>
+                                <td class="tnum"><strong>{{ r.delta_fmt }}</strong></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 6 · Comparative Synthesis (Actionable Takeaways) -->
+    {% if result.synthesis.winner_reasons or result.synthesis.loser_strengths or result.synthesis.segment_notes or result.synthesis.recommendations %}
+    <section class="report__section" aria-labelledby="h-synthesis">
+        <div class="report__heading">
+            <h2 id="h-synthesis">Creative diagnosis &amp; next iteration</h2>
+            <p class="small muted">Evidence-linked synthesis — explains why the winner led and what to steal from the runner-up for Variant C.</p>
+        </div>
+        <div class="ab-synth-grid">
+            {% if result.synthesis.winner_reasons %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Why {{ winner_name if stats.winner != 'tie' else 'the panel split' }}</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.winner_reasons %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.loser_strengths %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">What the other creative did better (steal for Variant C)</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.loser_strengths %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.segment_notes %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Segment &amp; minority views</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.segment_notes %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.recommendations %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Recommended next tests</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.recommendations %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 7 · Per-Persona Paired Decisions + Probe Triggers -->
+    {% if persona_rows %}
+    <section class="report__section" aria-labelledby="h-personas">
+        <div class="report__heading">
+            <h2 id="h-personas">Per-persona paired choices {{ tip(stat_tooltips.probe_ab) }}</h2>
+            <p class="small muted">Each persona evaluated both creatives on the exact same model.{% if not is_pdf %} Click <strong>Probe</strong> on any persona to ask follow-up questions with frozen scores.{% endif %}</p>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Per-persona paired A/B choices">
+            <table>
+                <caption class="visually-hidden">Per-persona scores for Creative A and Creative B alongside resolved head-to-head choice</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Persona</th>
+                        <th scope="col">Stance</th>
+                        <th scope="col" class="tnum">Mean A</th>
+                        <th scope="col" class="tnum">Mean B</th>
+                        <th scope="col" class="tnum">Δ</th>
+                        <th scope="col">Choice</th>
+                        <th scope="col">Rationale</th>
+                        {% if not is_pdf %}<th scope="col">Follow-up</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pr in persona_rows %}
+                    <tr>
+                        <td>
+                            <strong>{{ pr.id }}</strong>
+                            <div class="small muted">{{ pr.segment }}</div>
+                        </td>
+                        <td class="ab-nowrap"><span class="chip">{{ pr.stance }}</span></td>
+                        <td class="tnum ab-nowrap">{{ pr.mean_a_fmt }}</td>
+                        <td class="tnum ab-nowrap">{{ pr.mean_b_fmt }}</td>
+                        <td class="tnum ab-nowrap"><strong>{{ pr.delta_fmt }}</strong></td>
+                        <td class="ab-nowrap">
+                            {% if pr.choice == 'B' %}
+                            <span class="badge badge--ab" title="{{ label_b }}">Variant B</span>
+                            {% elif pr.choice == 'A' %}
+                            <span class="badge" title="{{ label_a }}">Variant A</span>
+                            {% else %}
+                            <span class="chip{{ ' chip--warn' if not pr.position_consistent else '' }}">{{ 'Flipped → Tie' if not pr.position_consistent else 'Tie' }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small">
+                            {{ pr.rationale }}
+                            {% if pr.winning_evidence_ids %}
+                            <div class="small muted" style="margin-top:3px;">Refs: {{ pr.winning_evidence_ids|join(', ') }}</div>
+                            {% endif %}
+                        </td>
+                        {% if not is_pdf %}
+                        <td class="ab-nowrap">
+                            <button type="button" class="btn btn--ghost btn--sm" data-probe-persona="{{ pr.id }}"
+                                    title="Ask {{ pr.id }} directed follow-up questions about A vs B">Probe</button>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 8 · Methodology, Debiasing & Run Receipt -->
+    <section class="report__section" aria-labelledby="h-method">
+        <div class="report__heading">
+            <h2 id="h-method">Methodology &amp; run receipt</h2>
+        </div>
+        <div class="card">
+            <div class="card__body small">
+                <p><strong>Experimental protocol:</strong> Within-subject paired coverage panel (<em>SimAB</em>, Rieder et al., ETH Zurich &amp; Adobe Research); hybrid independent pointwise scoring + blinded head-to-head choice to suppress distractor flips (<em>Tripathi et al., COLM 2025</em>); dual-pass position-swap debiasing with neutral Option 1/2 labels (<em>Zheng et al., NeurIPS 2023</em>; <em>Wang et al., ACL 2023/24</em>); exact two-sided Binomial Sign test, exact subset-sum DP Wilcoxon signed-rank test, Holm-Bonferroni FWER correction, and deterministic seeded paired bootstrap 95% CIs.</p>
+                {% if mix_note %}
+                <p style="margin-top:8px;"><strong>Model debiasing:</strong> {{ mix_note }}.</p>
+                {% endif %}
+                {% if result.uncertainty %}
+                <ul class="ab-bullet-list" style="margin-top:8px;">
+                    {% for u in result.uncertainty %}<li>{{ u }}</li>{% endfor %}
+                </ul>
+                {% endif %}
+                <p class="muted tnum" style="margin-top:10px;">
+                    Run <code>{{ result.evaluation_id }}</code> ·
+                    {{ trace_stats.calls }} LLM calls ·
+                    {{ trace_stats.input_tokens }} in / {{ trace_stats.output_tokens }} out tokens ·
+                    est. ${{ '%.4f'|format(trace_stats.cost_usd) }} ·
+                    {{ (trace_stats.latency_ms / 1000)|round(1) }}s cumulative model time
+                </p>
+            </div>
+        </div>
+    </section>
+</div>
+{% endif %}
