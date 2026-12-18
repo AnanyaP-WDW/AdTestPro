@@ -30,6 +30,7 @@
         </a>
         <nav class="shell-nav" aria-label="Primary">
             <a href="/" {% if nav == 'evaluate' %}aria-current="page"{% endif %}>Evaluate</a>
+            <a href="/ab" {% if nav == 'ab' %}aria-current="page"{% endif %}>A/B test</a>
             <a href="/runs" {% if nav == 'runs' %}aria-current="page"{% endif %}>Runs</a>
             <a href="/docs" {% if nav == 'api' %}aria-current="page"{% endif %}>API docs</a>
             <a href="/settings" {% if nav == 'settings' %}aria-current="page"{% endif %}>Settings</a>

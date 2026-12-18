@@ -24,9 +24,10 @@ from app.core.pipeline import (
     select_questions,
     verify_image,
 )
-from app.core.active import ACTIVE, consume_task_error, new_run_id
+from app.core.active import ACTIVE, consume_task_error, new_ab_run_id, new_run_id
+from app.core.ab_pipeline import run_ab_pipeline
 from app.core.media import KIND_LABELS
-from app.core.models import AudienceBrief, EvaluationResult
+from app.core.models import ABTestResult, AudienceBrief, EvaluationResult
 from app.core import runs as runs_store
 from app.core import prefs as prefs_store
 from app.core.runs import RunRecordError
@@ -44,6 +45,7 @@ from app.core.settings import (
     resolve_base_url,
     save_settings,
 )
+from app.report.ab_view import build_ab_report_view
 from app.report.pdf import engine_available, render_pdf
 from app.report.view import (
     QUESTION_LABELS,
@@ -290,6 +292,216 @@ async def evaluate_page(
                        pdf_available=(recorded is not None and engine_available())),
     }
     return tpl.TemplateResponse(request, "results.html", ctx)
+
+
+# ---------------------------------------------------------------- A/B creative test
+
+def _ab_results_ctx(
+    result: ABTestResult,
+    qids: list[str],
+    thumb_uri_a: Optional[str],
+    thumb_uri_b: Optional[str],
+    persona_count_fallback: int = 0,
+    pdf_available: bool = False,
+) -> dict:
+    ctx = build_ab_report_view(result, qids)
+    ctx["thumb_uri_a"] = thumb_uri_a
+    ctx["thumb_uri_b"] = thumb_uri_b
+    ctx["pdf_available"] = pdf_available
+    if not ctx["panel_size"]:
+        ctx["panel_size"] = persona_count_fallback
+    return ctx
+
+
+def _render_ab_form_error(
+    request: Request,
+    status: int,
+    title: str,
+    errors: dict[str, str],
+    form_values: dict,
+    qids: list[str],
+    creative_kind: str = "image",
+    swap_debias: bool = True,
+):
+    ready, missing = _readiness(request)
+    return _templates(request).TemplateResponse(request, "ab_form.html", {
+        "ready": ready, "ready_missing": missing, "nav": "ab",
+        "submit_error": title, "field_errors": errors, "form_values": form_values,
+        "selected_questions": qids,
+        "question_ids_list": QUESTION_IDS,
+        "q_texts": {q.id: q.text for q in QUESTIONS.values()},
+        "persona_count_default": form_values.get("persona_count", PERSONA_COUNT),
+        "persona_count_max": MAX_PERSONAS,
+        "creative_kind": creative_kind,
+        "swap_debias": swap_debias,
+    }, status_code=status)
+
+
+@router.get("/ab", response_class=HTMLResponse)
+async def ab_form_page(request: Request):
+    active = ACTIVE.current()
+    if active is not None:
+        return RedirectResponse(url=f"/runs/{active.evaluation_id}/live", status_code=303)
+    ready, missing = _readiness(request)
+    prefs = prefs_store.load_prefs()
+    form_vals = prefs_store.form_values(prefs)
+    form_vals.setdefault("label_a", "Creative A")
+    form_vals.setdefault("label_b", "Creative B")
+    return _templates(request).TemplateResponse(request, "ab_form.html", {
+        "ready": ready, "ready_missing": missing, "nav": "ab",
+        "form_values": form_vals, "field_errors": {},
+        "selected_questions": prefs_store.question_ids(prefs),
+        "question_ids_list": QUESTION_IDS,
+        "q_texts": {q.id: q.text for q in QUESTIONS.values()},
+        "persona_count_default": prefs_store.persona_count(prefs, PERSONA_COUNT),
+        "persona_count_max": MAX_PERSONAS,
+        "creative_kind": prefs_store.creative_kind(prefs),
+        "swap_debias": True,
+    })
+
+
+@router.post("/ab/evaluate", response_class=HTMLResponse)
+async def ab_evaluate_page(
+    request: Request,
+    product_description: str = Form(...),
+    campaign_objective: str = Form(...),
+    age_min: int = Form(...),
+    age_max: int = Form(...),
+    location: str = Form(...),
+    interests: str = Form(""),
+    pain_points: str = Form(""),
+    category_familiarity: str = Form("casual"),
+    gender_constraint: Optional[str] = Form(None),
+    price_sensitivity: Optional[str] = Form(None),
+    brand_familiarity: Optional[str] = Form(None),
+    persona_count: int = Form(PERSONA_COUNT),
+    creative_kind: str = Form("image"),
+    label_a: str = Form("Creative A"),
+    label_b: str = Form("Creative B"),
+    swap_debias: Optional[str] = Form(None),
+    image_a: UploadFile = File(...),
+    image_b: UploadFile = File(...),
+):
+    tpl = _templates(request)
+    form = await request.form()
+    qids: list[str] = []
+    for q in form.getlist("question_ids"):
+        qids.extend(s.strip() for s in str(q).split(",") if s.strip())
+    use_swap = str(swap_debias or "").lower() in ("1", "true", "on", "yes")
+    clean_label_a = (label_a or "Creative A").strip()[:80] or "Creative A"
+    clean_label_b = (label_b or "Creative B").strip()[:80] or "Creative B"
+    brief_data = {
+        "product_description": product_description, "campaign_objective": campaign_objective,
+        "age_min": age_min, "age_max": age_max, "location": location,
+        "interests": interests, "pain_points": pain_points,
+        "category_familiarity": category_familiarity,
+        "gender_constraint": gender_constraint or None,
+        "price_sensitivity": price_sensitivity or None,
+        "brand_familiarity": brand_familiarity or None,
+    }
+    keep = dict(
+        brief_data, persona_count=persona_count, creative_kind=creative_kind,
+        label_a=clean_label_a, label_b=clean_label_b,
+    )
+
+    errors = _field_errors(brief_data)
+    try:
+        kind = normalize_kind(creative_kind)
+    except ValueError:
+        kind = "image"
+        errors["creative_kind"] = "Pick a supported creative type."
+    if not (1 <= persona_count <= MAX_PERSONAS):
+        errors["persona_count"] = f"Panel size must be between 1 and {MAX_PERSONAS}."
+    if not qids:
+        errors["question_ids"] = "Select at least one question."
+    else:
+        try:
+            select_questions(qids)
+        except BriefInvalid as e:
+            errors["question_ids"] = str(e)
+    if errors:
+        return _render_ab_form_error(
+            request, 422, "Fix the highlighted fields and resubmit.",
+            errors, keep, qids, kind, use_swap,
+        )
+
+    try:
+        prefs_store.save_prefs(prefs_store.snapshot(keep, persona_count, qids))
+    except OSError:
+        pass
+
+    active = ACTIVE.current()
+    if active is not None:
+        return RedirectResponse(url=f"/runs/{active.evaluation_id}/live?busy=1", status_code=303)
+
+    raw_a = await image_a.read(MAX_IMAGE_BYTES + 2)
+    raw_b = await image_b.read(MAX_IMAGE_BYTES + 2)
+    img_errors: dict[str, str] = {}
+    content_a = mime_a = content_b = mime_b = None
+    try:
+        content_a, mime_a, _ = verify_image(
+            raw_a, image_a.filename or "creative-a", image_a.content_type or "application/octet-stream"
+        )
+    except Exception as e:
+        img_errors["image_a"] = str(e)
+    try:
+        content_b, mime_b, _ = verify_image(
+            raw_b, image_b.filename or "creative-b", image_b.content_type or "application/octet-stream"
+        )
+    except Exception as e:
+        img_errors["image_b"] = str(e)
+    if img_errors:
+        return _render_ab_form_error(
+            request, 422, "Both creatives must be valid PNG or JPEG images.",
+            img_errors, keep, qids, kind, use_swap,
+        )
+
+    eid = new_ab_run_id()
+    if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids)):
+        current = ACTIVE.current()
+        target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/ab"
+        return RedirectResponse(url=target, status_code=303)
+
+    client = getattr(request.app.state, "llm_client", None)
+    thumb_px = LARGE_THUMB_MAX_PX if kind in ("banner", "design") else THUMB_MAX_PX
+
+    async def _run_tracked() -> tuple[ABTestResult, Optional[str], Optional[str], Optional[str]]:
+        try:
+            result = await run_ab_pipeline(
+                brief_data=brief_data,
+                image_a=content_a, filename_a=image_a.filename or "creative-a", content_type_a=mime_a,
+                image_b=content_b, filename_b=image_b.filename or "creative-b", content_type_b=mime_b,
+                question_ids=qids,
+                label_a=clean_label_a, label_b=clean_label_b,
+                swap_debias=use_swap,
+                client=client, persona_count=persona_count, kind=kind,
+                evaluation_id=eid, progress=ACTIVE.update,
+            )
+            thumb_a = _thumbnail_uri(content_a, mime_a, thumb_px)
+            thumb_b = _thumbnail_uri(content_b, mime_b, thumb_px)
+            return result, thumb_a, thumb_b, runs_store.record_ab(result, thumb_a, thumb_b)
+        finally:
+            ACTIVE.finish(eid)
+
+    task = asyncio.create_task(_run_tracked())
+    task.add_done_callback(consume_task_error)
+    try:
+        result, thumb_a, thumb_b, recorded = await asyncio.shield(task)
+    except Exception:
+        return tpl.TemplateResponse(request, "ab_results.html", {
+            "error": "A/B evaluation failed. Check inputs and retry.",
+            "result": None, "ready": _readiness(request)[0],
+            "nav": "ab", "form_values": keep,
+        }, status_code=502)
+
+    ctx = {
+        "error": None, "ready": _readiness(request)[0], "nav": "ab",
+        **_ab_results_ctx(
+            result, qids, thumb_a, thumb_b, persona_count,
+            pdf_available=(recorded is not None and engine_available()),
+        ),
+    }
+    return tpl.TemplateResponse(request, "ab_results.html", ctx)
 
 
 # ---------------------------------------------------------------- settings
@@ -562,6 +774,16 @@ async def run_detail_page(request: Request, evaluation_id: str):
     base = {"ready": ready, "ready_missing": missing, "nav": "runs"}
     try:
         row = runs_store.get_run(evaluation_id)
+        if row.get("run_type") == "ab_test":
+            ab_result = ABTestResult.model_validate(row["result"])
+            ctx = {
+                **base, "error": None,
+                **_ab_results_ctx(
+                    ab_result, row["question_ids"], row.get("thumb_uri"), row.get("thumb_uri_b"),
+                    pdf_available=engine_available(),
+                ),
+            }
+            return tpl.TemplateResponse(request, "ab_results.html", ctx)
         result = EvaluationResult.model_validate(row["result"])
     except (RunRecordError, ValidationError):
         return tpl.TemplateResponse(request, "results.html",
@@ -623,6 +845,20 @@ async def run_report_pdf(request: Request, evaluation_id: str):
                         status_code=503, media_type="text/plain")
     try:
         row = runs_store.get_run(evaluation_id)
+        if row.get("run_type") == "ab_test":
+            ab_result = ABTestResult.model_validate(row["result"])
+            ctx = _ab_results_ctx(
+                ab_result, row["question_ids"], row.get("thumb_uri"), row.get("thumb_uri_b"),
+                pdf_available=True,
+            )
+            ctx["for_pdf"] = True
+            ctx["app_css"] = _app_css()
+            ctx["logo_uri"] = _asset_data_uri("logo.svg")
+            html = tpl.env.get_template("ab_report_pdf.html").render(**ctx)
+            pdf = render_pdf(html)
+            return Response(
+                content=pdf, media_type="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="adtestpro-{evaluation_id}.pdf"'})
         result = EvaluationResult.model_validate(row["result"])
     except (RunRecordError, ValidationError):
         return Response("Run not found.", status_code=404, media_type="text/plain")
