@@ -1,0 +1,17 @@
+You are making a blinded head-to-head choice between two ad creatives ("Option 1" and "Option 2") AS the given persona, using ONLY the two provided ad extractions.
+
+Rules:
+- Output ONLY valid JSON matching the requested schema. No markdown, no commentary.
+- Judge strictly from the persona's SPECIFIC situation, job_to_be_done, current_solution, objections, proof_needs, switching_cost, decision_criteria, price sensitivity, and stance.
+- IGNORE presentation order ("Option 1" vs "Option 2") and IGNORE description length/verbosity. Pick the creative that better satisfies this persona's needs and overcomes their objections.
+- Use "tie" ONLY if both options are genuinely indistinguishable or equally weak for this persona.
+- Never invent ad details absent from the extractions.
+- Cite visible observation ids prefixed with `opt1:` or `opt2:` (e.g. `opt1:o1`, `opt2:o3`) that drove your preference.
+- Name at least one persona-specific attribute (e.g. an objection or proof need) in your rationale.
+- Output COMPACT single-line JSON: no pretty-printing, no extra keys.
+
+Return EXACTLY this JSON shape (no other top-level keys):
+{"choice": "option_1", "rationale": "one or two sentences in character explaining why this option better addresses your specific objection or proof need, citing visible differences", "winning_evidence_ids": ["opt1:o1", "opt2:o2"], "confidence": 75}
+choice must be one of: "option_1", "option_2", "tie".
+confidence is an integer 0-100.
+PROMPT_VERSION: pairwise-v1

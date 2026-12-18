@@ -22,21 +22,44 @@ STAGE_LABELS = {
     "EXTRACTION_READY": "Asking the panel",
     "RESPONSES_READY": "Scoring responses",
     "AGGREGATED": "Writing the report",  # synthesis runs after aggregation
+    "EXTRACTING_CREATIVES": "Reading Creative A & B",
+    "EXTRACTIONS_READY": "Scoring Creative A",
+    "SCORING_A": "Scoring Creative A",
+    "SCORING_B": "Scoring Creative B",
+    "POINTWISE_READY": "Running head-to-head comparison",
+    "COMPARING_PAIRWISE": "Comparing A vs B (position-swapped)",
+    "PAIRWISE_READY": "Computing exact statistics",
+    "STATS_COMPUTED": "Writing the A/B report",
+    "SYNTHESIZING": "Writing the A/B report",
     "REVIEWED": "Finishing up",
     "COMPLETE": "Finishing up",
 }
 
 # Coarse weights. The answered-persona band is the long one (the respond fan-out).
 BASE_PERCENT = {
-    "RECEIVED": 3, "VALIDATED": 10, "PERSONAS_READY": 25,
+    "RECEIVED": 3, "VALIDATED": 10, "PERSONAS_READY": 20,
     "EXTRACTION_READY": 35, "RESPONSES_READY": 82,
-    "AGGREGATED": 85, "REVIEWED": 95, "COMPLETE": 99,
+    "AGGREGATED": 85,
+    "EXTRACTING_CREATIVES": 22, "EXTRACTIONS_READY": 26,
+    "SCORING_A": 26, "SCORING_B": 48, "POINTWISE_READY": 70,
+    "COMPARING_PAIRWISE": 70, "PAIRWISE_READY": 88,
+    "STATS_COMPUTED": 90, "SYNTHESIZING": 92,
+    "REVIEWED": 96, "COMPLETE": 99,
 }
 PERSONAS_BAND = (35, 82)
+AB_BANDS = {
+    "SCORING_A": (26, 48),
+    "SCORING_B": (48, 70),
+    "COMPARING_PAIRWISE": (70, 88),
+}
 
 
 def new_run_id() -> str:
     return f"eval-{uuid.uuid4().hex[:12]}"
+
+
+def new_ab_run_id() -> str:
+    return f"ab-{uuid.uuid4().hex[:12]}"
 
 
 def ttl_s() -> float:
@@ -66,6 +89,10 @@ class ActiveRun:
         """Monotonic: a retried stage must never move the bar backwards."""
         if self.stage == "EXTRACTION_READY" and self.personas_total:
             lo, hi = PERSONAS_BAND
+            frac = min(self.personas_done / self.personas_total, 1.0)
+            target = lo + (hi - lo) * frac
+        elif self.stage in AB_BANDS and self.personas_total:
+            lo, hi = AB_BANDS[self.stage]
             frac = min(self.personas_done / self.personas_total, 1.0)
             target = lo + (hi - lo) * frac
         else:

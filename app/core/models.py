@@ -21,6 +21,9 @@ PROMPT_VERSIONS = {
     "consistency": "consistency-v2",
     "critic": "critic-v1",
     "probe": "probe-v1",
+    "pairwise": "pairwise-v1",
+    "synthesize_ab": "synthesize_ab-v1",
+    "probe_ab": "probe_ab-v1",
 }
 
 MediaKind = Literal["image", "banner", "design"]
@@ -409,3 +412,113 @@ class ProbeResponse(ProbeReply):
     turn_number: int = Field(ge=1, le=MAX_PROBE_TURNS)
     turns_remaining: int = Field(ge=0, le=MAX_PROBE_TURNS)
     model: str = Field(min_length=1, max_length=200)
+
+
+# ---------------------------------------------------------------- synthetic A/B test
+
+PairwiseChoice = Literal["option_1", "option_2", "tie"]
+ABWinner = Literal["A", "B", "tie"]
+ABVerdict = Literal["clear_leader", "directional_lean", "inconclusive"]
+ABConfidenceTier = Literal["high", "moderate", "low"]
+
+
+class PairwisePassVote(BaseModel):
+    """Single blinded head-to-head comparison pass (Option 1 vs Option 2)."""
+
+    choice: PairwiseChoice
+    rationale: str = Field(min_length=1, max_length=1500)
+    winning_evidence_ids: list[str] = Field(default_factory=list, max_length=12)
+    confidence: Confidence = 50
+
+
+class PairwisePersonaOutcome(BaseModel):
+    """Resolved within-subject pairwise choice for one persona (after position-swap check)."""
+
+    persona_id: str = Field(min_length=1, max_length=64)
+    model: Optional[str] = None
+    pass_ab_choice: Optional[ABWinner] = None
+    pass_ba_choice: Optional[ABWinner] = None
+    resolved_choice: ABWinner = "tie"
+    position_consistent: bool = True
+    rationale: str = Field(default="", max_length=2000)
+    winning_evidence_ids: list[str] = Field(default_factory=list)
+    confidence: Confidence = 50
+
+
+class ABDimensionComparison(BaseModel):
+    """Exact small-sample paired comparison on one rubric dimension (delta = B - A)."""
+
+    question_id: QuestionId
+    n_paired: int = Field(ge=0)
+    mean_a: Optional[float] = None
+    mean_b: Optional[float] = None
+    mean_delta: Optional[float] = None
+    ci_low: Optional[float] = None
+    ci_high: Optional[float] = None
+    wilcoxon_w: Optional[float] = None
+    wilcoxon_p: Optional[float] = None
+    holm_p: Optional[float] = None
+    effect_size_r: Optional[float] = None
+    significant: bool = False
+    winner: ABWinner = "tie"
+
+
+class ABStats(BaseModel):
+    """Deterministic statistical summary computed in Python before synthesis runs."""
+
+    panel_size: int = 0
+    wins_a: int = 0
+    wins_b: int = 0
+    true_ties: int = 0
+    position_flipped_ties: int = 0
+    decisive_n: int = 0
+    win_rate_b: Optional[float] = None
+    win_rate_b_ci_low: Optional[float] = None
+    win_rate_b_ci_high: Optional[float] = None
+    sign_test_p: float = 1.0
+    position_consistency_rate: float = 1.0
+    composite_mean_a: Optional[float] = None
+    composite_mean_b: Optional[float] = None
+    composite_delta: Optional[float] = None
+    composite_ci_low: Optional[float] = None
+    composite_ci_high: Optional[float] = None
+    composite_wilcoxon_p: Optional[float] = None
+    composite_effect_r: Optional[float] = None
+    per_dimension: list[ABDimensionComparison] = Field(default_factory=list)
+    verdict: ABVerdict = "inconclusive"
+    winner: ABWinner = "tie"
+    confidence_tier: ABConfidenceTier = "low"
+    low_power_warning: bool = False
+
+
+class ABSynthesisOutput(BaseModel):
+    """Comparative narrative synthesis (text only — never alters numeric stats)."""
+
+    winner_reasons: list[str] = Field(default_factory=list)
+    loser_strengths: list[str] = Field(default_factory=list)
+    segment_notes: list[str] = Field(default_factory=list)
+    recommendations: list[str] = Field(default_factory=list)
+
+
+class ABTestResult(BaseModel):
+    evaluation_id: str
+    experiment_type: Literal["ab_test"] = "ab_test"
+    status: TerminalStatus
+    label_a: str = Field(default="Creative A", max_length=80)
+    label_b: str = Field(default="Creative B", max_length=80)
+    swap_debias: bool = True
+    media_a: Optional[MediaInfo] = None
+    media_b: Optional[MediaInfo] = None
+    brief: Optional[AudienceBrief] = None
+    personas: Optional[PersonaSet] = None
+    extraction_a: Optional[AdExtraction] = None
+    extraction_b: Optional[AdExtraction] = None
+    responses_a: list[PersonaResponse] = Field(default_factory=list)
+    responses_b: list[PersonaResponse] = Field(default_factory=list)
+    scores_a: ScoreSummary = Field(default_factory=ScoreSummary)
+    scores_b: ScoreSummary = Field(default_factory=ScoreSummary)
+    pairwise: list[PairwisePersonaOutcome] = Field(default_factory=list)
+    stats: ABStats = Field(default_factory=ABStats)
+    synthesis: ABSynthesisOutput = Field(default_factory=ABSynthesisOutput)
+    uncertainty: list[str] = Field(default_factory=list)
+    trace: EvaluationTrace
