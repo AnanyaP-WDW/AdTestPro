@@ -29,7 +29,7 @@
             <span class="brand__tag">Creative screening</span>
         </a>
         <nav class="shell-nav" aria-label="Primary">
-            <a href="/" {% if nav == 'evaluate' %}aria-current="page"{% endif %}>Evaluate</a>
+            <a href="/" {% if nav == 'evaluate' %}aria-current="page"{% endif %}>Flash poll</a>
             <a href="/ab" {% if nav == 'ab' %}aria-current="page"{% endif %}>A/B test</a>
             <a href="/runs" {% if nav == 'runs' %}aria-current="page"{% endif %}>Runs</a>
             <a href="/docs" {% if nav == 'api' %}aria-current="page"{% endif %}>API docs</a>
@@ -49,7 +49,7 @@
 </header>
 <div class="page-header">
     <div>
-        <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}<a href="/">Evaluate</a>{% endblock %}</nav>
+        <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}<a href="/">Flash poll</a>{% endblock %}</nav>
         <h1>{% block page_title %}AdTestPro{% endblock %}</h1>
         <p class="page-header__sub">{% block page_sub %}{% endblock %}</p>
     </div>

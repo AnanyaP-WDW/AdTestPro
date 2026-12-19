@@ -814,7 +814,7 @@ async def run_live_page(request: Request, evaluation_id: str):
         return tpl.TemplateResponse(request, "results.html", {
             "error_title": "Run unavailable",
             "error": "This run was interrupted, expired, or was never stored. "
-                     "Start a new evaluation from the Evaluate page.",
+                     "Start a new evaluation from the Flash poll page.",
             "result": None, "ready": ready, "nav": "evaluate"}, status_code=404)
     return RedirectResponse(url=f"/runs/{evaluation_id}", status_code=303)
 

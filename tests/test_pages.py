@@ -54,7 +54,7 @@ def test_navigation_is_real_and_active_state_works():
     c = TestClient(app)
     home = c.get("/").text
     assert 'aria-label="Primary"' in home
-    assert ">Evaluate</a>" in home and "/docs" in home
+    assert ">Flash poll</a>" in home and ">A/B test</a>" in home and "/docs" in home
     assert 'aria-current="page"' in home
     # no invented product surfaces
     for absent in ("Dashboard", "Projects", "Billing", "Team"):
