@@ -22,56 +22,57 @@ from app.report.view import (
 
 AB_STAT_TOOLTIPS = {
     "verdict": (
-        "Deterministic screening verdict combining head-to-head preference, exact sign-test p-value, "
-        "position-swap consistency, and paired pointwise rubric lift. Never predicts live ROAS."
+        "Quick read on whether one creative reliably outperformed the other across this panel. "
+        "Combines head-to-head picks, score lift, and order-stability checks — use it to pick which "
+        "variant to test live next, not as a guarantee of live CTR or ROAS."
     ),
     "head_to_head": (
-        "Within-subject blinded preference across the shared panel. Position-flipped pairs are forced "
-        "to ties rather than counted as wins."
+        "How many personas preferred B vs. A when shown both ads side by side with blind labels "
+        "('Option 1' vs 'Option 2'). Anyone who changed their mind when the order flipped counts as a tie."
     ),
     "sign_test": (
-        "Exact two-sided Binomial test on decisive head-to-head wins (H0: 50/50 split). "
-        "p < 0.05 means the win split is unlikely by chance within this panel."
+        "Chance that this win split happened by luck like a coin flip. "
+        "Below 0.05 means the preference is strong enough to trust; above 0.05 means the panel could just be noisy."
     ),
     "wilson_ci": (
-        "Wilson 95% confidence interval for Creative B's decisive preference share — more accurate "
-        "than normal approximations on small panels (n = 8–25)."
+        "Plausible 95% range for B's true win share among personas who picked a winner. "
+        "If the whole range sits above 50%, B consistently leads; if it straddles 50%, the race is still close."
     ),
     "position_consistency": (
-        "Share of personas that made the same choice when presentation order flipped from (A,B) to (B,A). "
-        "Below 70% signals judge order-instability (Zheng et al., NeurIPS 2023)."
+        "Percentage of personas that kept the same winner even after we swapped which ad appeared first. "
+        "Above 70% = reliable signal; below 70% = the ads felt too close to tell apart."
     ),
     "composite_delta": (
-        "Average within-subject score lift (Creative B minus Creative A) across all rated rubrics, "
-        "with a deterministic 95% paired bootstrap confidence interval."
+        "Average overall score jump from A to B across all tested dimensions (1–5 scale). "
+        "Positive (+0.40) means B scored higher; negative (−0.40) means A scored higher; near 0 means parity."
     ),
     "paired_delta": (
-        "Mean paired difference (B − A) computed within the same personas. Positive favors Creative B; "
-        "negative favors Creative A."
+        "Average score difference (B minus A) from the exact same personas. "
+        "Positive favors B, negative favors A — roughly ±0.3 is noticeable, ±0.7+ is a strong creative win."
     ),
     "bootstrap_ci": (
-        "Deterministic 95% paired bootstrap confidence interval (2,000 resamples). Intervals crossing 0.0 "
-        "indicate directional noise on that dimension."
+        "Likely low-to-high range for the true score lift (95% range). If both numbers are positive "
+        "(e.g. +0.30 to +1.10), B reliably beats A; if the range crosses 0, the gap could be noise."
     ),
     "wilcoxon_p": (
-        "Exact small-sample two-sided Wilcoxon signed-rank p-value (computed via exact subset-sum DP). "
-        "Non-parametric: requires no normality assumption on 1–5 Likert ratings."
+        "Chance that this single dimension's score gap is random noise. "
+        "Below 0.05 = solid gap on its own (check Holm p next to see if it survives testing multiple dimensions)."
     ),
     "holm_p": (
-        "Holm-Bonferroni step-down adjusted p-value across all tested rubrics. Controls false positives "
-        "(Family-Wise Error Rate ≤ 0.05) when testing up to 5 dimensions simultaneously."
+        "Stricter false-alarm filter when testing several metrics at once so one lucky score doesn't fool you. "
+        "Below 0.05 (marked with *) = a genuine win you can act on."
     ),
     "effect_r": (
-        "Rank-biserial correlation r ∈ [−1, +1]: magnitude and direction of paired dominance "
-        "(|r| ≥ 0.50 = large effect; positive favors B, negative favors A)."
+        "How big and one-sided the gap is, from −1 to +1. Closer to +1 means almost everyone scored B higher; "
+        "closer to −1 means almost everyone preferred A; near 0 means mixed opinions (0.50+ is a strong effect)."
     ),
     "segment_split": (
-        "Head-to-head preference and paired score delta grouped by buyer slice. Reveals whether "
-        "different segments (e.g. skeptical vs. receptive buyers) prefer different creatives."
+        "Breaks wins and score lift down by buyer group (skeptics vs. fans, pain points, price sensitivity). "
+        "Spots when Variant A wins one audience slice while Variant B wins another."
     ),
     "probe_ab": (
-        "Ask any panel participant directed follow-up questions about why they preferred one variant "
-        "or how a hybrid Variant C would land. Original A/B scores and choices stay frozen."
+        "Ask any panel participant why they chose A or B, or test a hybrid 'Variant C' idea. "
+        "Replies stay grounded in both ads — original scores and choices never change."
     ),
 }
 

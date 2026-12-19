@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% block title %}AdTestPro — New evaluation{% endblock %}
-{% block crumbs %}<span aria-current="page">Evaluate</span>{% endblock %}
+{% block crumbs %}<span aria-current="page">Flash poll</span>{% endblock %}
 {% block page_title %}Evaluate an ad creative{% endblock %}
 {% block page_sub %}Screen one creative against a coverage panel. Typical run: about a minute, cents per evaluation.{% endblock %}
 {% block content %}
@@ -236,7 +236,7 @@
 
             <div class="action-bar">
                 <p class="action-bar__summary" id="run-summary" aria-live="polite"></p>
-                <button type="submit" id="submit-btn" class="btn btn--primary" {% if not ready %}disabled{% endif %}>Run evaluation</button>
+                <button type="submit" id="submit-btn" class="btn btn--primary" {% if not ready %}disabled{% endif %}>Run flash poll</button>
             </div>
         </div>
     </div>

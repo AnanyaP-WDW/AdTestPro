@@ -203,3 +203,60 @@ def test_ab_persona_probe_pins_both_creatives_and_keeps_stats_frozen():
     assert "FROZEN head-to-head pairwise choice" in captured["user"]
     # Stored A/B run is bit-for-bit immutable
     assert runs_mod.get_run(ab_id)["result_json"] == before_json
+
+
+def test_ab_live_page_highlights_ab_nav_not_flash_poll():
+    c = TestClient(app)
+
+    # Active A/B run highlights A/B test nav tab & breadcrumb
+    assert active_mod.ACTIVE.claim("ab-live12345678", kind="image", panel_size=12, questions=4)
+    try:
+        r = c.get("/runs/ab-live12345678/live")
+        assert r.status_code == 200
+        html = r.text
+        assert '<a href="/ab" aria-current="page">A/B test</a>' in html
+        assert '<a href="/" aria-current="page">' not in html
+        assert "A/B test running" in html
+    finally:
+        active_mod.ACTIVE.reset()
+
+    # Active Flash Poll run highlights Flash poll nav tab
+    assert active_mod.ACTIVE.claim("eval-live12345678", kind="image", panel_size=12, questions=3)
+    try:
+        r = c.get("/runs/eval-live12345678/live")
+        assert r.status_code == 200
+        html = r.text
+        assert '<a href="/" aria-current="page">Flash poll</a>' in html
+        assert '<a href="/ab" aria-current="page">' not in html
+        assert "Flash poll running" in html
+    finally:
+        active_mod.ACTIVE.reset()
+
+
+def test_flash_poll_report_includes_methodology_and_run_receipt():
+    from tests.test_api import _files
+    from tests.test_pipeline import full_fake
+
+    c = TestClient(app)
+    app.state.llm_client = full_fake(question_ids=("clarity", "relevance"))
+    try:
+        r = c.post("/evaluate", data=dict(FORM, question_ids="clarity,relevance"), files=_files())
+    finally:
+        app.state.llm_client = None
+    assert r.status_code == 200
+    html = r.text
+    assert "Methodology &amp; run receipt" in html
+    assert "Experimental protocol:" in html
+    assert "Park et al., Stanford 2024" in html
+    assert "provider calls" in html
+    assert "cumulative model time" in html
+
+
+def test_ab_stat_tooltips_are_plain_english():
+    from app.report.ab_view import AB_STAT_TOOLTIPS
+
+    joined = " ".join(AB_STAT_TOOLTIPS.values())
+    for jargon in ("H0:", "subset-sum DP", "FWER", "r ∈"):
+        assert jargon not in joined
+    for plain in ("coin flip", "Below 0.05", "Above 70%", "crosses 0", "false-alarm filter"):
+        assert plain in joined
