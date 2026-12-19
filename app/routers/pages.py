@@ -800,10 +800,12 @@ async def run_live_page(request: Request, evaluation_id: str):
     """Live view for the one in-flight run; finished runs go to the report."""
     tpl = _templates(request)
     ready, missing = _readiness(request)
+    is_ab = evaluation_id.startswith("ab-")
+    nav_tab = "ab" if is_ab else "evaluate"
     active = ACTIVE.current()
     if active is not None and active.evaluation_id == evaluation_id:
         return tpl.TemplateResponse(request, "live.html", {
-            "ready": ready, "ready_missing": missing, "nav": "evaluate",
+            "ready": ready, "ready_missing": missing, "nav": nav_tab, "is_ab": is_ab,
             "evaluation_id": evaluation_id, "status": active.status(),
             "busy": request.query_params.get("busy") == "1",
             "kind_label": KIND_LABELS.get(active.kind, "Image ad"),
@@ -811,11 +813,14 @@ async def run_live_page(request: Request, evaluation_id: str):
     try:
         runs_store.get_run(evaluation_id)
     except RunRecordError:
-        return tpl.TemplateResponse(request, "results.html", {
+        return tpl.TemplateResponse(request, "ab_results.html" if is_ab else "results.html", {
             "error_title": "Run unavailable",
-            "error": "This run was interrupted, expired, or was never stored. "
-                     "Start a new evaluation from the Flash poll page.",
-            "result": None, "ready": ready, "nav": "evaluate"}, status_code=404)
+            "error": (
+                "This run was interrupted, expired, or was never stored. "
+                + ("Start a new A/B test from the A/B test page." if is_ab
+                   else "Start a new evaluation from the Flash poll page.")
+            ),
+            "result": None, "ready": ready, "nav": nav_tab}, status_code=404)
     return RedirectResponse(url=f"/runs/{evaluation_id}", status_code=303)
 
 

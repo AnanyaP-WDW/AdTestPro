@@ -597,16 +597,22 @@
     </section>
     {% endif %}
 
-    {# ------------------------------------------------ provenance #}
+    {# ------------------------------------------------ methodology & run receipt #}
     <section class="report__section" aria-labelledby="h-provenance" id="provenance">
-        <details class="disclosure" {% if for_pdf %}open{% endif %}>
-            <summary>Methodology &amp; run provenance {{ tip('Full audit receipt: exact models, prompt versions, token spend, latency, and code revision behind this report.', 'start') }}</summary>
-            <div class="disclosure__body small muted">
-                <p>Model {{ result.trace.model }} · pipeline {{ result.trace.pipeline_version }} · revision {{ result.trace.code_revision }} · {{ trace_stats.calls }} provider calls</p>
-                {% if mix_note %}<p style="margin-top:4px;">{{ mix_note }}{% if extraction_models %} · extraction: {{ extraction_models[0] }}{% endif %}</p>{% endif %}
-                {% if show_configured_pool %}<p style="margin-top:4px;">Configured scoring pool: {{ configured_pool|join(', ') }} — rotation applies at the respond (scoring) stage.</p>{% endif %}
+        <div class="report__heading">
+            <h2 id="h-provenance">Methodology &amp; run receipt {{ tip('How this Flash Poll was run, which models scored the panel, and the full audit receipt (tokens, latency, estimated cost, and code revision).', 'start') }}</h2>
+        </div>
+        <div class="card">
+            <div class="card__body small">
+                <p><strong>Experimental protocol:</strong> Brief-grounded coverage-matrix persona panel with decision-relevant specifics (<em>Park et al., Stanford 2024</em>; <em>Argyle et al., 2022/23</em>); strict observation-vs-interpretation visual extraction citing visible image regions (<em>Hussain et al., CVPR'17</em>); independent per-persona scoring on anchored 1–5 rubrics with explicit <em>not enough information</em> opt-out; deterministic Python score aggregation frozen before theme synthesis and critic audit.</p>
+                {% if mix_note %}
+                <p style="margin-top:8px;"><strong>Model debiasing:</strong> {{ mix_note }}{% if extraction_models %} · extraction: {{ extraction_models[0] }}{% endif %}.</p>
+                {% endif %}
+                {% if show_configured_pool %}
+                <p style="margin-top:8px;"><strong>Configured scoring pool:</strong> {{ configured_pool|join(', ') }} — rotation applies at the respond (scoring) stage.</p>
+                {% endif %}
                 {% if show_model_mix %}
-                <div class="mini-chart" style="margin-top:8px;">
+                <div class="mini-chart" style="margin-top:10px;">
                     <p class="mini-chart__title">Scoring model mix</p>
                     <div class="chart-bars chart-bars--sm" role="img" aria-label="Personas answered per scoring model">
                         {% for r in model_rows %}
@@ -619,15 +625,25 @@
                     </div>
                 </div>
                 {% endif %}
-                <p style="margin-top:6px;">Schema {{ result.trace.schema_version }} · started {{ result.trace.started_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
-                   · tokens {{ trace_stats.input_tokens }} in / {{ trace_stats.output_tokens }} out · {{ trace_stats.latency_ms }} ms · est. ${{ '%.4f'|format(trace_stats.cost_usd) }}</p>
                 {% if result.uncertainty %}
-                <ul style="margin:8px 0 0 18px;">
+                <ul class="ab-bullet-list" style="margin-top:8px;">
                     {% for u in result.uncertainty %}<li>{{ u }}</li>{% endfor %}
                 </ul>
                 {% endif %}
+                <p class="muted tnum" style="margin-top:10px;">
+                    Run <code>{{ result.evaluation_id }}</code> ·
+                    Model {{ result.trace.model }} ·
+                    pipeline {{ result.trace.pipeline_version }} ·
+                    schema {{ result.trace.schema_version }} ·
+                    rev {{ result.trace.code_revision }} ·
+                    started {{ result.trace.started_at.strftime('%Y-%m-%d %H:%M UTC') }} ·
+                    {{ trace_stats.calls }} provider calls ·
+                    {{ trace_stats.input_tokens }} in / {{ trace_stats.output_tokens }} out tokens ·
+                    est. ${{ '%.4f'|format(trace_stats.cost_usd) }} ·
+                    {{ (trace_stats.latency_ms / 1000)|round(1) }}s cumulative model time
+                </p>
             </div>
-        </details>
+        </div>
     </section>
 
     <p class="report__section small muted">
