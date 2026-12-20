@@ -31,15 +31,15 @@
         <tbody>
         {% for r in rows %}
         <tr>
-            <td class="tnum">{{ r.created_at[:16].replace('T', ' ') }}</td>
-            <td>{% if r.run_type == 'ab_test' %}<span class="badge badge--ab">A/B test</span>{% else %}<span class="chip">Flash poll</span>{% endif %}</td>
-            <td><span class="badge {{ 'badge--ok' if r.status == 'complete' else 'badge--warn' if r.status.startswith('complete') or r.status == 'insufficient_evidence' else 'badge--danger' }}">{{ status_labels.get(r.status, r.status) }}</span></td>
+            <td class="tnum ab-nowrap">{{ r.created_at[:16].replace('T', ' ') }}</td>
+            <td class="ab-nowrap">{% if r.run_type == 'ab_test' %}<span class="badge badge--ab">A/B test</span>{% else %}<span class="chip ab-nowrap">Flash poll</span>{% endif %}</td>
+            <td class="ab-nowrap"><span class="badge {{ 'badge--ok' if r.status == 'complete' else 'badge--warn' if r.status.startswith('complete') or r.status == 'insufficient_evidence' else 'badge--danger' }}">{{ status_labels.get(r.status, r.status) }}</span></td>
             <td class="tnum">{{ r.panel_size }}</td>
             <td>{% if r.question_ids %}{% for q in r.question_ids %}{{ q_labels.get(q, q) }}{{ ', ' if not loop.last }}{% endfor %}{% else %}—{% endif %}</td>
-            <td class="tnum">{% if r.overall_mean is not none %}{{ '%+.2f'|format(r.overall_mean) if r.run_type == 'ab_test' else '%.2f'|format(r.overall_mean) }}{% else %}—{% endif %}</td>
-            <td><span class="chip">{{ r.model }}</span></td>
+            <td class="tnum ab-nowrap">{% if r.overall_mean is not none %}{{ '%+.2f'|format(r.overall_mean) if r.run_type == 'ab_test' else '%.2f'|format(r.overall_mean) }}{% else %}—{% endif %}</td>
+            <td class="ab-nowrap"><span class="chip">{{ r.model }}</span></td>
             <td class="small muted">{{ r.summary if r.summary else '—' }}</td>
-            <td>
+            <td class="ab-nowrap">
                 <a class="link" href="/runs/{{ r.evaluation_id }}">Open</a>
                 {% if pdf_available %}<a class="link" href="/runs/{{ r.evaluation_id }}/report.pdf" style="margin-left:8px;">PDF</a>{% endif %}
             </td>
