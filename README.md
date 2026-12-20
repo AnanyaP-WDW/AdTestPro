@@ -37,6 +37,7 @@
 
 <p align="center">
   <a href="#see-it-in-action"><strong>See it in action</strong></a> ·
+  <a href="https://ananyap-wdw.github.io/AdTestPro/"><strong>Docs</strong></a> ·
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="examples/instantly-automated-outreach.pdf"><strong>Sample report (PDF)</strong></a> ·
   <a href="#license"><strong>License</strong></a>

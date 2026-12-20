@@ -1,0 +1,94 @@
+site_name: AdTestPro Docs
+site_description: Synthetic testing for ad creatives — documentation, tooltips glossary, statistical methodology, and API reference.
+site_url: https://ananyap-wdw.github.io/AdTestPro/
+repo_name: AnanyaP-WDW/AdTestPro
+repo_url: https://github.com/AnanyaP-WDW/AdTestPro
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 Ananya Pathak · Dual-licensed GPLv3 / Commercial
+exclude_docs: |
+  archive/**
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/AnanyaP-WDW/AdTestPro
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Quickstart: getting-started/quickstart.md
+      - Configuration & Env Vars: getting-started/configuration.md
+      - Self-Hosting & Security: getting-started/self-hosting-security.md
+  - Guides:
+      - Flash Poll: guides/flash-poll.md
+      - Synthetic A/B Testing: guides/ab-testing.md
+      - Bounded Persona Probe: guides/persona-probe.md
+      - Reading Reports Playbook: guides/reading-reports.md
+  - Tooltips & Reference:
+      - Tooltips & Rubric Glossary: reference/tooltips-glossary.md
+      - Statistical Engine: reference/statistics.md
+      - REST API & Routes: reference/api.md
+      - Architecture & Benchmarks: reference/architecture.md
+  - Research & Project:
+      - Scientific References: research/references.md
+      - Troubleshooting: project/troubleshooting.md
+      - Contributing: project/contributing.md
+      - Licensing: project/licensing.md
