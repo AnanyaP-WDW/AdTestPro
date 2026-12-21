@@ -1,0 +1,93 @@
+/* AdTestPro brand styling for MkDocs Material (zero external font/CDN fetches). */
+
+:root {
+  --atp-accent: #1e4bc8;
+  --atp-accent-soft: #e8edfb;
+  --atp-ok: #14663c;
+  --atp-warn: #b45309;
+  --atp-danger: #b91c1c;
+}
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1e4bc8;
+  --md-primary-fg-color--light: #3b69e2;
+  --md-primary-fg-color--dark: #153a9e;
+  --md-accent-fg-color: #1e4bc8;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #18233c;
+  --md-primary-fg-color--light: #253459;
+  --md-primary-fg-color--dark: #11192c;
+  --md-accent-fg-color: #7ea2ff;
+  --md-default-bg-color: #0f1115;
+  --md-default-fg-color: #e6e8ec;
+  --md-typeset-a-color: #7ea2ff;
+}
+[data-md-color-scheme="slate"] .md-typeset h1 {
+  color: #f3f5f8;
+  font-weight: 700;
+}
+
+/* Light/dark hero banner switching */
+.atp-banner {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  margin-bottom: 1.2rem;
+  display: block;
+}
+[data-md-color-scheme="default"] .atp-banner--dark { display: none; }
+[data-md-color-scheme="slate"] .atp-banner--light { display: none; }
+
+/* Screenshot framing */
+.md-typeset img.atp-shot,
+.md-typeset figure.atp-shot img {
+  border-radius: 10px;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+  display: block;
+  margin: 0.8rem auto 0.4rem;
+  max-width: 100%;
+  height: auto;
+}
+.md-typeset figure.atp-shot {
+  margin: 1rem 0 1.4rem;
+}
+.md-typeset figure.atp-shot figcaption {
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--md-default-fg-color--light);
+  margin-top: 0.35rem;
+}
+
+/* Clean compact tables */
+.md-typeset table:not([class]) th {
+  white-space: nowrap;
+}
+.md-typeset table:not([class]) td code {
+  white-space: nowrap;
+}
+
+/* Inline status / experiment pills */
+.atp-badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  letter-spacing: 0.01em;
+  vertical-align: middle;
+}
+.atp-badge--ab { color: #3b69e2; background: rgba(30, 75, 200, 0.10); }
+.atp-badge--ok { color: #16a34a; background: rgba(22, 163, 74, 0.10); }
+.atp-badge--warn { color: #d97706; background: rgba(217, 119, 6, 0.10); }
+.atp-badge--danger { color: #dc2626; background: rgba(220, 38, 38, 0.10); }
+.atp-badge--neutral { color: var(--md-default-fg-color--light); background: var(--md-code-bg-color); }
+
+/* Keep code blocks tidy for formula boxes */
+.atp-formula code {
+  font-size: 0.85rem;
+  line-height: 1.55;
+}

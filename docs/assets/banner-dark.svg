@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="AdTestPro — synthetic testing for ad creatives">
+  <defs>
+    <linearGradient id="atp-mark-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#8ab1ff"/>
+      <stop offset="100%" stop-color="#5c88eb"/>
+    </linearGradient>
+    <linearGradient id="atp-bar-dark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5e8cf0"/>
+      <stop offset="100%" stop-color="#96b8ff"/>
+    </linearGradient>
+  </defs>
+
+  <!-- canvas -->
+  <rect width="1200" height="300" fill="#0f1115"/>
+  <rect x="0" y="0" width="1200" height="6" fill="#7ba3f7"/>
+
+  <!-- subtle background grid accents -->
+  <g stroke="#222732" stroke-width="1" opacity="0.8">
+    <line x1="740" y1="6" x2="740" y2="300"/>
+    <line x1="740" y1="150" x2="1200" y2="150"/>
+  </g>
+
+  <!-- vector logo mark (84x84) -->
+  <g transform="translate(64,62) scale(0.65625)">
+    <rect width="128" height="128" rx="28" fill="url(#atp-mark-dark)"/>
+    <rect x="8" y="8" width="112" height="112" rx="22" fill="none" stroke="#0d1220" stroke-opacity="0.2" stroke-width="2"/>
+    <path d="M30 96 L64 28 L98 96" fill="none" stroke="#0d1220" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="51" cy="84" r="4.2" fill="#1e3a78"/>
+    <circle cx="64" cy="84" r="4.8" fill="#0d1220"/>
+    <circle cx="77" cy="84" r="4.2" fill="#1e3a78"/>
+  </g>
+
+  <!-- wordmark + tagline -->
+  <text x="172" y="114"
+        font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+        font-size="56" font-weight="800" letter-spacing="-1.6" fill="#e8eaee">AdTestPro</text>
+  <text x="174" y="152"
+        font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+        font-size="22" font-weight="500" fill="#aab1bc">Synthetic testing for ad creatives</text>
+  <rect x="174" y="170" width="96" height="5" rx="2.5" fill="#7ba3f7"/>
+
+  <!-- capability chips -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#c7cdd7">
+    <rect x="64" y="218" width="160" height="34" rx="17" fill="#171a21" stroke="#313744" stroke-width="1.5"/>
+    <text x="144" y="240" text-anchor="middle">1–25 AI personas</text>
+
+    <rect x="238" y="218" width="194" height="34" rx="17" fill="#171a21" stroke="#313744" stroke-width="1.5"/>
+    <text x="335" y="240" text-anchor="middle">1–5 evidence rubrics</text>
+
+    <rect x="446" y="218" width="132" height="34" rx="17" fill="#171a21" stroke="#313744" stroke-width="1.5"/>
+    <text x="512" y="240" text-anchor="middle">Self-hosted</text>
+  </g>
+
+  <!-- right preview card: stylized screening readout -->
+  <g transform="translate(772,40)">
+    <rect width="368" height="224" rx="14" fill="#171a21" stroke="#2d3340" stroke-width="1.5"/>
+    <text x="20" y="34"
+          font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="13" font-weight="700" fill="#e8eaee">Coverage panel · n=12</text>
+    <rect x="274" y="18" width="74" height="22" rx="11" fill="#14251b" stroke="#2c4a37" stroke-width="1"/>
+    <text x="311" y="33" text-anchor="middle"
+          font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="11" font-weight="700" fill="#7cc795">Complete</text>
+    <line x1="20" y1="50" x2="348" y2="50" stroke="#262b36" stroke-width="1"/>
+
+    <!-- rubric score bars -->
+    <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">
+      <!-- Attention -->
+      <text x="20" y="78" font-weight="600" fill="#aab1bc">Attention</text>
+      <rect x="108" y="67" width="196" height="12" rx="6" fill="#232834"/>
+      <rect x="108" y="67" width="168" height="12" rx="6" fill="url(#atp-bar-dark)"/>
+      <text x="348" y="78" text-anchor="end" font-weight="700" fill="#e8eaee">4.3</text>
+
+      <!-- Clarity -->
+      <text x="20" y="110" font-weight="600" fill="#aab1bc">Clarity</text>
+      <rect x="108" y="99" width="196" height="12" rx="6" fill="#232834"/>
+      <rect x="108" y="99" width="160" height="12" rx="6" fill="url(#atp-bar-dark)"/>
+      <text x="348" y="110" text-anchor="end" font-weight="700" fill="#e8eaee">4.1</text>
+
+      <!-- Relevance -->
+      <text x="20" y="142" font-weight="600" fill="#aab1bc">Relevance</text>
+      <rect x="108" y="131" width="196" height="12" rx="6" fill="#232834"/>
+      <rect x="108" y="131" width="149" height="12" rx="6" fill="url(#atp-bar-dark)"/>
+      <text x="348" y="142" text-anchor="end" font-weight="700" fill="#e8eaee">3.8</text>
+
+      <!-- Credibility -->
+      <text x="20" y="174" font-weight="600" fill="#aab1bc">Credibility</text>
+      <rect x="108" y="163" width="196" height="12" rx="6" fill="#232834"/>
+      <rect x="108" y="163" width="141" height="12" rx="6" fill="url(#atp-bar-dark)"/>
+      <text x="348" y="174" text-anchor="end" font-weight="700" fill="#e8eaee">3.6</text>
+    </g>
+
+    <line x1="20" y1="192" x2="348" y2="192" stroke="#262b36" stroke-width="1"/>
+    <text x="20" y="210"
+          font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="11" fill="#7b828e">Scores frozen in Python · multi-model hedge</text>
+  </g>
+</svg>
