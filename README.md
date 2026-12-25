@@ -136,7 +136,31 @@ Blue stages are bounded LLM calls (at most 3 provider calls per stage, including
 <a id="quickstart"></a>
 ## Quickstart
 
-### Option 1: Docker Compose (recommended)
+### Option 1: One-line installer (recommended)
+
+Requires Docker + Docker Compose v2. Pulls the prebuilt multi-arch GHCR image (`amd64` / `arm64`), writes `~/.adtestpro/compose.yml` with the persistent `adtestpro-data:/data` volume, binds `127.0.0.1:8000` by default, and waits for `/health`:
+
+```bash
+curl -fsSL https://adtest.pro/install.sh | bash
+```
+
+Inspect [`scripts/install.sh`](scripts/install.sh) before running — plain readable bash (`set -euo pipefail`), zero obfuscation. Common flags:
+
+```bash
+# Bind on LAN / server (auto-generates a 256-bit ADTESTPRO_AUTH_TOKEN in ~/.adtestpro/.env)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --bind 0.0.0.0 --port 8080
+
+# Build locally from source instead of pulling from GHCR
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --build
+
+# Update in place (preserves settings, auth token, and /data)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --update
+
+# Uninstall (prompts before deleting adtestpro-data)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --uninstall
+```
+
+### Option 2: Docker Compose from source
 
 Includes WeasyPrint PDF system libraries automatically and persists your settings and run history in the `adtestpro-data` volume:
 
@@ -148,7 +172,7 @@ docker compose up --build
 
 *(For local development with hot reload, run `make dev` instead.)*
 
-### Option 2: Local Python (`venv`)
+### Option 3: Local Python (`venv`)
 
 ```bash
 git clone https://github.com/AnanyaP-WDW/AdTestPro.git
@@ -246,8 +270,8 @@ docker run -d --name adtestpro \
 
 ### Security boundaries
 
-- **Loopback by default**: `docker-compose.yml` binds `127.0.0.1:8000:8000` so local setups aren't accidentally exposed to your LAN.
-- **Shared-token authentication**: Set `ADTESTPRO_AUTH_TOKEN` before exposing AdTestPro beyond localhost (e.g., behind a reverse proxy or on a team server). All routes except `/health` require HTTP Basic (password = token) or `Authorization: Bearer <token>`.
+- **Loopback by default**: `docker-compose.yml` and [`scripts/install.sh`](scripts/install.sh) bind `127.0.0.1:8000:8000` so local setups aren't accidentally exposed to your LAN.
+- **Shared-token authentication**: Set `ADTESTPRO_AUTH_TOKEN` before exposing AdTestPro beyond localhost (e.g., behind a reverse proxy or on a team server); `scripts/install.sh` auto-generates a 256-bit token in `~/.adtestpro/.env` (`0600`) whenever you pass a non-localhost `--bind`. All routes except `/health` require HTTP Basic (password = token) or `Authorization: Bearer <token>`.
 - **CSRF & security headers**: State-changing requests enforce same-origin checks (`Origin`/`Host` and `Sec-Fetch-Site`), strict CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`. Preserve the original `Host` header behind reverse proxies.
 - **Single-user, one-run-at-a-time**: Settings and SQLite history (`adtestpro.db` in `ADTESTPRO_DATA_DIR`) are server-global; concurrent submissions redirect to `/runs/{id}/live` (browser) or return `409` (API).
 - **No secret or creative leaks**: Keys live in `settings.local.json` (`0600`) or the OS keychain and are never logged. Run logs carry IDs, stage timings, token counts, and estimated cost only. See [SECURITY.md](SECURITY.md) for vulnerability reporting.
@@ -257,7 +281,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **258 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, and PDF export with zero network access
+- **281 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding
@@ -330,7 +354,7 @@ AdTestPro is **dual-licensed**:
 <a id="cta"></a>
 ## Start screening in minutes, not weeks
 
-Clone the repo, run `docker compose up --build`, add a provider key in **Settings**, and test your next creative against a synthetic audience — before committing to a human panel.
+Run the one-line installer (`curl -fsSL https://adtest.pro/install.sh | bash`), add a provider key in **Settings**, and test your next creative against a synthetic audience — before committing to a human panel.
 
 <p align="center">
   <a href="#quickstart"><strong>Get started →</strong></a> ·

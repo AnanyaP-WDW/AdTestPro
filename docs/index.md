@@ -14,7 +14,7 @@ AdTestPro is a self-hosted creative-screening suite built on FastAPI, pure-Pytho
 
 | Guide | What you will learn |
 |---|---|
-| **[Quickstart](getting-started/quickstart.md)** | Run AdTestPro with Docker Compose, plain Docker, or local Python in under 3 minutes. |
+| **[Quickstart](getting-started/quickstart.md)** | Run AdTestPro with the one-line installer, Docker Compose, plain Docker, or local Python in under 2 minutes. |
 | **[Flash Poll](guides/flash-poll.md)** | Screen one image ad, display banner, or design comp against 1–25 structured personas. |
 | **[Synthetic A/B Testing](guides/ab-testing.md)** | Compare Variant A vs. Variant B with position-swap debiasing and exact non-parametric stats. |
 | **[Bounded Persona Probe](guides/persona-probe.md)** | Ask any persona directed follow-up questions with frozen scores and anti-sycophancy grounding. |
