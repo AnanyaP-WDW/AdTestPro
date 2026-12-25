@@ -35,6 +35,8 @@ jobs:
             libffi8 shared-mime-info fonts-dejavu-core
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Lint installer script (ShellCheck)
+        run: shellcheck -s bash scripts/install.sh
       - name: Run offline test suite
         run: python -m pytest tests/ -q
       - name: Byte-compile app package
