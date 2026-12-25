@@ -1,10 +1,14 @@
 site_name: AdTestPro Docs
-site_description: Synthetic testing for ad creatives — documentation, tooltips glossary, statistical methodology, and API reference.
-site_url: https://ananyap-wdw.github.io/AdTestPro/
+site_description: Pre-launch ad creative screening documentation — Flash Poll, Synthetic A/B testing, statistical methodology, self-hosting, and REST API.
+site_url: https://docs.adtest.pro/
 repo_name: AnanyaP-WDW/AdTestPro
 repo_url: https://github.com/AnanyaP-WDW/AdTestPro
 edit_uri: edit/main/docs/
-copyright: Copyright &copy; 2026 Ananya Pathak · Dual-licensed GPLv3 / Commercial
+copyright: >-
+  Copyright &copy; 2026 Ananya Pathak ·
+  <a href="https://adtest.pro/">adtest.pro</a> ·
+  <a href="https://adtest.pro/license">Commercial License</a> ·
+  Dual-licensed GPLv3 / Commercial
 exclude_docs: |
   archive/**
 
@@ -67,9 +71,14 @@ markdown_extensions:
       alternate_style: true
 
 extra:
+  homepage: https://docs.adtest.pro/
   social:
+    - icon: fontawesome/solid/globe
+      link: https://adtest.pro/
+      name: AdTestPro Website (adtest.pro)
     - icon: fontawesome/brands/github
       link: https://github.com/AnanyaP-WDW/AdTestPro
+      name: AdTestPro on GitHub
 
 nav:
   - Home: index.md
@@ -89,6 +98,8 @@ nav:
       - Architecture & Benchmarks: reference/architecture.md
   - Research & Project:
       - Scientific References: research/references.md
+      - Changelog & Releases: project/changelog.md
       - Troubleshooting: project/troubleshooting.md
       - Contributing: project/contributing.md
       - Licensing: project/licensing.md
+  - adtest.pro ↗: https://adtest.pro/

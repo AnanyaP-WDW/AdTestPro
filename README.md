@@ -36,8 +36,9 @@
 </p>
 
 <p align="center">
+  <a href="https://adtest.pro/"><strong>Website</strong></a> ·
+  <a href="https://docs.adtest.pro/"><strong>Docs</strong></a> ·
   <a href="#see-it-in-action"><strong>See it in action</strong></a> ·
-  <a href="https://ananyap-wdw.github.io/AdTestPro/"><strong>Docs</strong></a> ·
   <a href="#quickstart"><strong>Quickstart</strong></a> ·
   <a href="examples/instantly-automated-outreach.pdf"><strong>Sample report (PDF)</strong></a> ·
   <a href="#license"><strong>License</strong></a>
@@ -281,7 +282,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **281 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
+- **284 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding
@@ -349,7 +350,7 @@ Keep the project's honest-label tone: no inflated claims, and every new behavior
 AdTestPro is **dual-licensed**:
 
 - **Open source** — [GNU GPLv3](LICENSE). Free to use, modify, and self-host if your distributed derivative work is also released under a GPLv3-compatible license.
-- **Commercial** — required for proprietary products, closed-source commercial derivatives, or distributions without GPLv3 source-disclosure requirements. See [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), visit <https://adtestpro.com/license>, or contact <support@adtestpro.com>.
+- **Commercial** — required for proprietary products, closed-source commercial derivatives, or distributions without GPLv3 source-disclosure requirements. See [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), visit <https://adtest.pro/license>, or contact <support@adtestpro.com>.
 
 <a id="cta"></a>
 ## Start screening in minutes, not weeks
