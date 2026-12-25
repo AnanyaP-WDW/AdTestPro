@@ -1,8 +1,45 @@
 # Quickstart
 
-Get AdTestPro running locally in under three minutes using **Docker Compose**, **plain Docker**, or a **local Python virtual environment**.
+Get AdTestPro running locally in under two minutes using the **one-line installer**, **Docker Compose**, **plain Docker**, or a **local Python virtual environment**.
 
-## Option 1 — Docker Compose (recommended)
+## Option 1 — One-line installer (recommended)
+
+Requires **Docker** and **Docker Compose v2**. Pulls the prebuilt multi-arch GHCR image (`linux/amd64`, `linux/arm64`), writes `~/.adtestpro/compose.yml` with the persistent `adtestpro-data:/data` volume, binds `127.0.0.1:8000` by default, and waits until `/health` reports ready:
+
+```bash
+curl -fsSL https://adtest.pro/install.sh | bash
+```
+
+!!! tip "Inspect before you run"
+    `https://adtest.pro/install.sh` mirrors [`scripts/install.sh`](https://github.com/AnanyaP-WDW/AdTestPro/blob/main/scripts/install.sh) on `main` — transparent bash (`set -euo pipefail`) with zero obfuscation.
+
+### Common installer flags
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `--bind <addr>` | `127.0.0.1` | Host bind address. Binding beyond localhost auto-generates a 256-bit `ADTESTPRO_AUTH_TOKEN` in `~/.adtestpro/.env` (`0600`). |
+| `--port <port>` | `8000` | Host port (`1–65535`). |
+| `--auth-token <token>` | *(auto if non-localhost)* | Explicit shared secret for HTTP Basic / Bearer auth (also readable from `ADTESTPRO_AUTH_TOKEN` env). |
+| `--dir <path>` | `~/.adtestpro` | Custom install directory (e.g. `/opt/adtestpro`, or set `ADTESTPRO_DIR`). |
+| `--build` | *(off — pulls GHCR)* | Build the Docker image locally from source instead of pulling `ghcr.io/ananyap-wdw/adtestpro:latest`. |
+| `--update` | — | Idempotently pull the latest image (or rebuild) and recreate the container while preserving `/data` and config. |
+| `--uninstall` | — | Stop and remove the container and network; prompts for explicit confirmation before deleting `adtestpro-data`. |
+
+```bash
+# Expose on LAN / server (auto-generates a strong auth token)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --bind 0.0.0.0 --port 8080
+
+# Build locally from source instead of pulling GHCR
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --build
+
+# Update an existing install (keeps settings, auth token, and /data)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --update
+
+# Uninstall cleanly (asks before deleting /data)
+curl -fsSL https://adtest.pro/install.sh | bash -s -- --uninstall
+```
+
+## Option 2 — Docker Compose (from source)
 
 ```bash
 git clone https://github.com/AnanyaP-WDW/AdTestPro.git
@@ -22,7 +59,7 @@ Settings and run history persist in the `adtestpro-data` Docker volume (`/data`)
 docker compose down
 ```
 
-## Option 2 — Plain Docker
+## Option 3 — Plain Docker
 
 ```bash
 docker build -t adtestpro .
@@ -34,7 +71,7 @@ docker run -d --name adtestpro \
   adtestpro
 ```
 
-## Option 3 — Local Python (`venv`)
+## Option 4 — Local Python (`venv`)
 
 Requires **Python 3.11+**. For PDF export, WeasyPrint also needs Pango/Cairo system libraries (macOS: `brew install pango`; Debian/Ubuntu: `libpango-1.0-0 libpangoft2-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi8 fonts-dejavu-core`).
 

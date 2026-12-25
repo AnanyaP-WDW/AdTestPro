@@ -6,8 +6,8 @@ AdTestPro is designed as a **single-user, local-first creative screening tool** 
 
 | Control | Behavior |
 |---|---|
-| **Loopback default** | `docker-compose.yml` binds `127.0.0.1:8000:8000` so local setups are never exposed to your LAN accidentally. |
-| **Shared-token auth** | When `ADTESTPRO_AUTH_TOKEN` is set, **every route except `/health`** requires either `Authorization: Bearer <token>` or HTTP Basic auth (any username, password = token). Verified with constant-time `secrets.compare_digest`. |
+| **Loopback default** | `docker-compose.yml` and `scripts/install.sh` bind `127.0.0.1:8000:8000` so local setups are never exposed to your LAN accidentally. |
+| **Shared-token auth** | When `ADTESTPRO_AUTH_TOKEN` is set, **every route except `/health`** requires either `Authorization: Bearer <token>` or HTTP Basic auth (any username, password = token). Verified with constant-time `secrets.compare_digest`. Passing a non-localhost `--bind` to `scripts/install.sh` automatically generates a 256-bit token saved in `~/.adtestpro/.env` (`0600`). |
 | **Same-origin CSRF protection** | Every `POST`/`PUT`/`PATCH`/`DELETE` request checks `Origin` against `Host` and validates `Sec-Fetch-Site` (`same-origin` or `none`). Cross-origin writes are rejected with `403`. |
 | **Strict Content-Security-Policy** | App pages enforce `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` — blocking external scripts, fonts, and exfiltration. |
 | **Scoped API docs CSP** | Only `/docs`, `/redoc`, and `/docs/oauth2-redirect` receive a relaxed `DOCS_CSP` allowing FastAPI's Swagger UI / ReDoc bundles from `cdn.jsdelivr.net`. |

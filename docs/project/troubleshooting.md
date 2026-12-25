@@ -4,6 +4,10 @@ Quick symptom → cause → fix reference for common local, Docker, and live-run
 
 ## Setup & provider configuration
 
+??? question "`install.sh` reports port `8000` is in use or cannot pull from GHCR"
+    **Cause:** Another local service is bound to port `8000`, or the GHCR image tag is unavailable / offline.  
+    **Fix:** Pass `--port <other_port>` (for example `--port 8080`) or `--build` to build the Docker image locally from source. See [Quickstart](../getting-started/quickstart.md#option-1-one-line-installer-recommended).
+
 ??? question "Navbar says `Not configured` even though `OPENAI_API_KEY` is in `.env`"
     **Cause:** By design, the Settings UI owns API keys exclusively and ignores environment `OPENAI_API_KEY`.  
     **Fix:** Click **`Not configured`** (or visit `/settings`), add a named key with your Base URL, activate it, and click **Test connection**.
