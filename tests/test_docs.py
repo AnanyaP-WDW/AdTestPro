@@ -70,3 +70,51 @@ def test_docs_contain_no_secret_tokens():
     for md in sorted(DOCS.rglob("*.md")):
         text = md.read_text(encoding="utf-8")
         assert not secret_re.search(text), f"Potential secret token found in {md.relative_to(ROOT)}"
+
+
+def test_docs_site_urls_links_and_changelog_nav():
+    mkdocs_yml = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "site_url: https://docs.adtest.pro/" in mkdocs_yml
+    assert "github.io" not in mkdocs_yml
+    assert "font: false" in mkdocs_yml
+    assert "https://adtest.pro/" in mkdocs_yml
+    assert "https://adtest.pro/license" in mkdocs_yml
+    assert "project/changelog.md" in mkdocs_yml
+
+    index_md = (DOCS / "index.md").read_text(encoding="utf-8")
+    assert "https://adtest.pro/" in index_md
+    assert "https://adtest.pro/license" in index_md
+    assert "https://adtest.pro/#pricing" in index_md
+
+    licensing_md = (DOCS / "project" / "licensing.md").read_text(encoding="utf-8")
+    assert "https://adtest.pro/license" in licensing_md
+    assert "adtestpro.com/license" not in licensing_md
+    assert "support@adtestpro.com" in licensing_md
+
+    changelog_md = (DOCS / "project" / "changelog.md").read_text(encoding="utf-8")
+    assert "## Unreleased" in changelog_md
+    assert "v2.0.0" in changelog_md
+
+
+def test_docs_self_hosted_fonts_zero_cdn():
+    css_path = DOCS / "stylesheets" / "extra.css"
+    css = css_path.read_text(encoding="utf-8")
+    font_urls = re.findall(r'url\(["\']?([^"\')]+?\.woff2)["\']?\)', css)
+    assert len(font_urls) >= 2, "Expected self-hosted Inter and JetBrains Mono WOFF2 fonts"
+    for rel_url in font_urls:
+        assert not rel_url.startswith(("http://", "https://")), f"External font URL disallowed: {rel_url}"
+        font_file = (css_path.parent / rel_url).resolve()
+        assert font_file.exists(), f"Missing self-hosted font file: {rel_url}"
+        assert font_file.read_bytes()[:4] == b"wOF2", f"Invalid WOFF2 magic header in {font_file.name}"
+
+    for path in [ROOT / "mkdocs.yml", css_path, *sorted(DOCS.rglob("*.md"))]:
+        text = path.read_text(encoding="utf-8")
+        assert "fonts.googleapis.com" not in text, f"External Google Fonts CDN found in {path.relative_to(ROOT)}"
+        assert "fonts.gstatic.com" not in text, f"External Google Fonts CDN found in {path.relative_to(ROOT)}"
+
+
+def test_docs_workflow_keeps_strict_build_without_duplicate_pages_deploy():
+    workflow = (ROOT / ".github" / "workflows" / "docs.yml").read_text(encoding="utf-8")
+    assert "mkdocs build --strict" in workflow
+    assert "deploy-pages" not in workflow
+    assert "upload-pages-artifact" not in workflow

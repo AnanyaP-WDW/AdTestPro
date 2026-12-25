@@ -1,8 +1,10 @@
 name: Docs
 
+# Production docs deploy via Cloudflare Pages at https://docs.adtest.pro/.
+# This workflow runs strict build validation in CI without duplicating deploys.
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
     paths:
       - "docs/**"
       - "mkdocs.yml"
@@ -19,15 +21,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build docs (strict)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -41,20 +42,3 @@ jobs:
         run: pip install -r requirements-docs.txt
       - name: Build docs (strict)
         run: mkdocs build --strict
-      - name: Upload GitHub Pages artifact
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
