@@ -1,11 +1,17 @@
 # Licensing
 
-AdTestPro is **dual-licensed** so individuals, researchers, and open-source teams can self-host freely while commercial products have a clear proprietary path.
+AdTestPro is **dual-licensed** so individuals, researchers, and internal teams can self-host the complete platform freely under GNU GPLv3 while commercial products and white-label platforms have a clear proprietary path.
+
+| Edition | License / Access | Best for | Link |
+|---|---|---|---|
+| **Self-Hosted** | GNU GPLv3 (`$0` · BYOK) | Solo marketers, founders, researchers, and internal teams | [Quickstart](../getting-started/quickstart.md) |
+| **Commercial License** | Proprietary commercial | Closed-source products, ad-tech embeds, white-label SaaS/agency resale | [adtest.pro/license](https://adtest.pro/license) |
+| **AdTestPro Cloud** | Managed hosting *(Waitlist)* | Teams wanting zero Docker setup and shareable links | [Join waitlist on adtest.pro](https://adtest.pro/#pricing) |
 
 ## Open-source license — GNU GPLv3
 
 - Full text: [`LICENSE`](https://github.com/AnanyaP-WDW/AdTestPro/blob/main/LICENSE)
-- You may **use, study, modify, and self-host** AdTestPro freely.
+- You may **use, study, modify, and self-host** AdTestPro freely — zero feature-gating on statistics, persona probing, or PDF export.
 - If you distribute a derivative work or modified version, it must also be released under a **GPLv3-compatible license** with source disclosure.
 
 ## Commercial license
@@ -13,7 +19,8 @@ AdTestPro is **dual-licensed** so individuals, researchers, and open-source team
 A commercial license is required for proprietary products, closed-source commercial derivatives, hosted SaaS resale, or distributions without GPLv3 source-disclosure requirements.
 
 - Details: [`COMMERCIAL_LICENSE.md`](https://github.com/AnanyaP-WDW/AdTestPro/blob/main/COMMERCIAL_LICENSE.md)
-- Portal: [https://adtestpro.com/license](https://adtestpro.com/license)
+- Portal: [https://adtest.pro/license](https://adtest.pro/license)
+- Main site: [https://adtest.pro/](https://adtest.pro/)
 - Contact: `support@adtestpro.com`
 
 ---
