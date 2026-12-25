@@ -1,0 +1,11 @@
+Self-hosted web fonts bundled in docs/assets/fonts/ (zero external CDN fetches):
+
+1. Inter (inter-latin.woff2)
+   Author: Rasmus Andersson (https://rsms.me/inter/)
+   Source: @fontsource-variable/inter v5.2.5
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+
+2. JetBrains Mono (jetbrains-mono-latin.woff2)
+   Author: JetBrains s.r.o. (https://www.jetbrains.com/lp/mono/)
+   Source: @fontsource-variable/jetbrains-mono v5.2.5
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
