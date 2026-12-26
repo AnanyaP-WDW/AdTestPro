@@ -118,3 +118,30 @@ def test_docs_workflow_keeps_strict_build_without_duplicate_pages_deploy():
     assert "mkdocs build --strict" in workflow
     assert "deploy-pages" not in workflow
     assert "upload-pages-artifact" not in workflow
+
+
+def test_no_stale_adtestpro_com_web_links_or_github_io_links():
+    stale_re = re.compile(r"https?://(?:www\.)?adtestpro\.com|ananyap-wdw\.github\.io", re.IGNORECASE)
+    targets = [
+        ROOT / "README.md",
+        ROOT / "README.de.md",
+        ROOT / "README.es-ES.md",
+        ROOT / "README.pt-BR.md",
+        ROOT / "README.zh-CN.md",
+        ROOT / "pyproject.toml",
+        ROOT / "COMMERCIAL_LICENSE.md",
+        ROOT / "mkdocs.yml",
+        ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml",
+        *(p for p in sorted(DOCS.rglob("*.md")) if "archive" not in p.relative_to(DOCS).parts),
+    ]
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        assert not stale_re.search(text), f"Stale URL found in {path.relative_to(ROOT)}"
+
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'Homepage = "https://adtest.pro"' in pyproject
+    assert 'Documentation = "https://docs.adtest.pro/"' in pyproject
+
+    commercial = (ROOT / "COMMERCIAL_LICENSE.md").read_text(encoding="utf-8")
+    assert "https://adtest.pro/license" in commercial
+    assert "support@adtestpro.com" in commercial
