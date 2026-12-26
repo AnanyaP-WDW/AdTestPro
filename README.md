@@ -282,7 +282,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **285 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
+- **290 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding

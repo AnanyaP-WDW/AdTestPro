@@ -28,9 +28,11 @@ def _make_harness(
     docker_info_ok: bool = True,
     pull_ok: bool = True,
     container_status: str = "running",
+    container_project: str = "adtestpro",
     health_ok: bool = True,
     ss_listeners: str = "",
     initial_running_ports: str = "",
+    initial_container_exists: bool = False,
     initial_volume_exists: bool = False,
     has_git: bool = True,
 ) -> tuple[Path, Path, dict[str, str]]:
@@ -44,6 +46,8 @@ def _make_harness(
 
     if initial_running_ports:
         (state_dir / "container_ports").write_text(initial_running_ports, encoding="utf-8")
+        (state_dir / "container_exists").write_text("1", encoding="utf-8")
+    elif initial_container_exists:
         (state_dir / "container_exists").write_text("1", encoding="utf-8")
     if initial_volume_exists:
         (state_dir / "volume_exists").write_text("1", encoding="utf-8")
@@ -112,7 +116,11 @@ case "${{1:-}}" in
     exit 0
     ;;
   inspect)
-    printf '{container_status}\\n'
+    if printf '%s' "$*" | grep -q 'com.docker.compose.project'; then
+      printf '{container_project}\\n'
+    else
+      printf '{container_status}\\n'
+    fi
     exit 0
     ;;
   rm)
@@ -407,6 +415,9 @@ def test_input_validation_rejects_bad_flags_and_unsafe_dir(tmp_path):
         ["--dir", "/"],
         ["--dir", str(home)],
         ["--auth-token", ""],
+        ["--tag", ""],
+        ["--tag="],
+        ["--image", "ghcr.io/ananyap-wdw/adtestpro:"],
         ["--update", "--uninstall"],
         ["--unknown-flag"],
     ):
@@ -523,3 +534,60 @@ def test_docs_reference_one_line_installer():
     for name, content in (("README.md", readme), ("docs/getting-started/quickstart.md", quickstart)):
         assert "curl -fsSL https://adtest.pro/install.sh | bash" in content, f"Missing one-liner in {name}"
         assert "scripts/install.sh" in content, f"Missing scripts/install.sh link in {name}"
+
+
+def test_bind_localhost_normalizes_to_loopback_ip_for_docker(tmp_path):
+    home, _, env = _make_harness(tmp_path)
+    res = _run_installer(["--bind", "localhost", "--port", "8015"], env)
+    assert res.returncode == 0, res.stderr
+    env_text = (home / ".adtestpro" / ".env").read_text(encoding="utf-8")
+    # Docker Engine rejects hostnames in `ports:`; localhost must become 127.0.0.1.
+    assert "ADTESTPRO_BIND=127.0.0.1" in env_text
+    assert "ADTESTPRO_PORT_MAPPING=127.0.0.1:8015:8000" in env_text
+    assert "ADTESTPRO_AUTH_TOKEN=\n" in env_text
+
+
+def test_switching_from_build_back_to_tag_switches_to_pull_mode(tmp_path):
+    home, state, env = _make_harness(tmp_path)
+    assert _run_installer(["--build"], env, cwd=ROOT).returncode == 0
+    assert "ADTESTPRO_INSTALL_MODE=build" in (home / ".adtestpro" / ".env").read_text(encoding="utf-8")
+
+    # Explicitly passing --tag switches back to pull mode instead of staying in build mode
+    res = _run_installer(["--tag", "v2.0.1"], env, cwd=ROOT)
+    assert res.returncode == 0, res.stderr
+    env_text = (home / ".adtestpro" / ".env").read_text(encoding="utf-8")
+    assert "ADTESTPRO_INSTALL_MODE=pull" in env_text
+    assert "ADTESTPRO_IMAGE=ghcr.io/ananyap-wdw/adtestpro:v2.0.1" in env_text
+    assert " pull" in (state / "docker.log").read_text(encoding="utf-8")
+
+
+def test_uninstall_succeeds_even_when_env_file_is_missing(tmp_path):
+    home, state, env = _make_harness(tmp_path)
+    assert _run_installer([], env).returncode == 0
+    (home / ".adtestpro" / ".env").unlink()
+
+    res = _run_installer(["--uninstall", "--yes"], env)
+    assert res.returncode == 0, res.stderr
+    assert not (state / "container_exists").exists()
+    assert not (home / ".adtestpro").exists()
+
+
+def test_foreign_adtestpro_container_fails_fast_with_clear_remediation(tmp_path):
+    _, _, env = _make_harness(
+        tmp_path,
+        initial_container_exists=True,
+        container_project="",
+    )
+    res = _run_installer([], env)
+    assert res.returncode != 0
+    assert "not managed by this installer" in res.stderr
+    assert "docker rm -f adtestpro" in res.stderr
+
+
+def test_custom_dir_is_included_in_summary_commands(tmp_path):
+    custom_dir = tmp_path / "opt-adtestpro"
+    _, _, env = _make_harness(tmp_path)
+    res = _run_installer(["--dir", str(custom_dir)], env)
+    assert res.returncode == 0, res.stderr
+    assert f"--update --dir {custom_dir}" in res.stdout
+    assert f"--uninstall --dir {custom_dir}" in res.stdout
