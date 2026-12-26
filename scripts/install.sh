@@ -40,6 +40,14 @@ BUILD_SET=0
 PURGE_DATA=0
 ASSUME_YES=0
 TOKEN_GENERATED=0
+TMP_ENV=""
+TMP_COMPOSE=""
+
+cleanup_tmp() {
+  [ -n "$TMP_ENV" ] && rm -f "$TMP_ENV" 2>/dev/null || true
+  [ -n "$TMP_COMPOSE" ] && rm -f "$TMP_COMPOSE" 2>/dev/null || true
+}
+trap cleanup_tmp EXIT
 
 [ -n "$BIND" ] && BIND_SET=1
 [ -n "$PORT" ] && PORT_SET=1
@@ -188,7 +196,7 @@ validate_image() {
   local img="$1"
   [ -n "$img" ] || die "Image reference cannot be empty."
   case "$img" in
-    *[[:space:]]*|*$'\n'*|*$'\r'*|*\"*|*\'*)
+    *[[:space:]]*|*$'\n'*|*$'\r'*|*\"*|*\'*|*:)
       die "Invalid image reference '$img'."
       ;;
   esac
@@ -316,6 +324,17 @@ check_docker() {
   fi
 }
 
+check_container_ownership() {
+  if ! docker ps -a --filter "name=^/${CONTAINER_NAME}$" --format '{{.Names}}' 2>/dev/null | grep -qx "$CONTAINER_NAME"; then
+    return 0
+  fi
+  local proj
+  proj="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  if [ "$proj" != "$PROJECT_NAME" ]; then
+    die "An existing container named '${CONTAINER_NAME}' is not managed by this installer (compose project: '${proj:-none}'). Remove it first with 'docker rm -f ${CONTAINER_NAME}' and retry."
+  fi
+}
+
 own_container_uses_port() {
   local port="$1"
   local ports
@@ -332,57 +351,49 @@ port_in_use_by_other() {
     return 1
   fi
 
-  # 1. Linux iproute2 ss
+  # 1. Linux iproute2 ss (sees all users' listening sockets via kernel netlink).
   if command -v ss >/dev/null 2>&1; then
     local ss_out
-    ss_out="$(ss -H -ltn 2>/dev/null || true)"
-    if [ -n "$ss_out" ]; then
-      local addr
-      while IFS= read -r addr; do
-        [ -n "$addr" ] || continue
-        case "$addr" in
-          *":${port}")
-            local host_part="${addr%:*}"
-            host_part="$(strip_brackets "$host_part")"
-            if [ "$host_part" = "0.0.0.0" ] || [ "$host_part" = "*" ] || [ "$host_part" = "::" ] \
-              || [ "$bind" = "0.0.0.0" ] || [ "$bind" = "::" ] \
-              || [ "$host_part" = "$bind" ] \
-              || { [ "$bind" = "localhost" ] && { [ "$host_part" = "127.0.0.1" ] || [ "$host_part" = "::1" ]; }; }; then
-              return 0
-            fi
-            ;;
-        esac
-      done <<EOF
+    if ss_out="$(ss -H -ltn 2>/dev/null)"; then
+      if [ -n "$ss_out" ]; then
+        local addr
+        while IFS= read -r addr; do
+          [ -n "$addr" ] || continue
+          case "$addr" in
+            *":${port}")
+              local host_part="${addr%:*}"
+              host_part="$(strip_brackets "$host_part")"
+              if [ "$host_part" = "0.0.0.0" ] || [ "$host_part" = "*" ] || [ "$host_part" = "::" ] \
+                || [ "$bind" = "0.0.0.0" ] || [ "$bind" = "::" ] \
+                || [ "$host_part" = "$bind" ] \
+                || { [ "$bind" = "localhost" ] && { [ "$host_part" = "127.0.0.1" ] || [ "$host_part" = "::1" ]; }; }; then
+                return 0
+              fi
+              ;;
+          esac
+        done <<EOF
 $(printf '%s\n' "$ss_out" | awk '{print $4}')
 EOF
+      fi
       return 1
     fi
   fi
 
-  # 2. lsof (macOS & Linux)
+  # 2. lsof (macOS & Linux). Note: non-root lsof cannot see root-owned listeners,
+  #    so only return early when a conflict IS found; otherwise fall through to bind().
   if command -v lsof >/dev/null 2>&1; then
     local lsof_out
     lsof_out="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true)"
     if [ -n "$lsof_out" ]; then
-      # Any listening row after header indicates the port is occupied.
       local count
       count="$(printf '%s\n' "$lsof_out" | wc -l | tr -d ' ')"
       if [ "$count" -gt 1 ]; then
         return 0
       fi
     fi
-    return 1
   fi
 
-  # 3. netstat fallback
-  if command -v netstat >/dev/null 2>&1; then
-    if netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "(:|\.)${port}$"; then
-      return 0
-    fi
-    return 1
-  fi
-
-  # 4. python3 direct socket bind test
+  # 3. python3 direct kernel socket bind test (catches root-owned listeners without privileges).
   if command -v python3 >/dev/null 2>&1; then
     if ! python3 - "$bind" "$port" <<'PY' 2>/dev/null
 import socket, sys
@@ -399,6 +410,14 @@ finally:
     s.close()
 PY
     then
+      return 0
+    fi
+    return 1
+  fi
+
+  # 4. netstat fallback (when neither ss nor python3 is available).
+  if command -v netstat >/dev/null 2>&1; then
+    if netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "(:|\.)${port}$"; then
       return 0
     fi
     return 1
@@ -508,7 +527,7 @@ write_config_files() {
   allowed_origins="$(build_allowed_origins "$BIND" "$PORT")"
 
   # Write .env atomically with 0600 permissions so secrets are never world-readable.
-  local tmp_env="${env_file}.tmp.$$"
+  TMP_ENV="${env_file}.tmp.$$"
   (
     umask 077
     {
@@ -523,15 +542,16 @@ write_config_files() {
       if [ "$mode" = "build" ]; then
         printf 'ADTESTPRO_BUILD_CONTEXT=%s\n' "$(encode_env_value "$build_ctx")"
       fi
-    } > "$tmp_env"
-    chmod 600 "$tmp_env"
+    } > "$TMP_ENV"
+    chmod 600 "$TMP_ENV"
   )
-  mv "$tmp_env" "$env_file"
+  mv "$TMP_ENV" "$env_file"
+  TMP_ENV=""
 
   # Write compose.yml (contains zero secrets; references .env variables).
-  local tmp_compose="${compose_file}.tmp.$$"
+  TMP_COMPOSE="${compose_file}.tmp.$$"
   if [ "$mode" = "build" ]; then
-    cat > "$tmp_compose" <<EOF
+    cat > "$TMP_COMPOSE" <<EOF
 # Managed by AdTestPro install.sh (mode: build).
 # Re-run install.sh --update to rebuild and restart while preserving /data.
 name: ${PROJECT_NAME}
@@ -566,7 +586,7 @@ volumes:
     name: ${VOLUME_NAME}
 EOF
   else
-    cat > "$tmp_compose" <<EOF
+    cat > "$TMP_COMPOSE" <<EOF
 # Managed by AdTestPro install.sh (mode: pull).
 # Re-run install.sh --update to pull and restart while preserving /data.
 name: ${PROJECT_NAME}
@@ -598,16 +618,24 @@ volumes:
     name: ${VOLUME_NAME}
 EOF
   fi
-  chmod 644 "$tmp_compose"
-  mv "$tmp_compose" "$compose_file"
+  chmod 644 "$TMP_COMPOSE"
+  mv "$TMP_COMPOSE" "$compose_file"
+  TMP_COMPOSE=""
 }
 
 run_compose() {
-  docker compose \
-    -f "${INSTALL_DIR}/compose.yml" \
-    --env-file "${INSTALL_DIR}/.env" \
-    -p "$PROJECT_NAME" \
-    "$@"
+  if [ -f "${INSTALL_DIR}/.env" ]; then
+    docker compose \
+      -f "${INSTALL_DIR}/compose.yml" \
+      --env-file "${INSTALL_DIR}/.env" \
+      -p "$PROJECT_NAME" \
+      "$@"
+  else
+    docker compose \
+      -f "${INSTALL_DIR}/compose.yml" \
+      -p "$PROJECT_NAME" \
+      "$@"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -718,11 +746,16 @@ print_summary() {
   printf '  Next step:\n'
   printf '    Open %s/settings to add your LLM provider API key\n' "$url"
   printf '    (OpenRouter, OpenAI, or local Ollama) and click "Test connection".\n'
+  local dir_flag=""
+  if [ "$INSTALL_DIR" != "${HOME}/.adtestpro" ]; then
+    dir_flag=" --dir ${INSTALL_DIR}"
+  fi
+
   printf '\n'
   printf '  Useful commands:\n'
   printf '    Logs:      docker compose -f %s/compose.yml logs -f\n' "$INSTALL_DIR"
-  printf '    Update:    curl -fsSL https://adtest.pro/install.sh | bash -s -- --update\n'
-  printf '    Uninstall: curl -fsSL https://adtest.pro/install.sh | bash -s -- --uninstall\n'
+  printf '    Update:    curl -fsSL https://adtest.pro/install.sh | bash -s -- --update%s\n' "$dir_flag"
+  printf '    Uninstall: curl -fsSL https://adtest.pro/install.sh | bash -s -- --uninstall%s\n' "$dir_flag"
   printf '============================================================\n'
 }
 
@@ -785,7 +818,10 @@ do_install_or_update() {
     PORT="${existing_port:-${DEFAULT_PORT}}"
   fi
   if [ "$BUILD_SET" -eq 0 ]; then
-    if [ "$existing_mode" = "build" ]; then
+    if [ "$IMAGE_SET" -eq 1 ]; then
+      # Explicitly passing --image / --tag switches back to pull mode.
+      BUILD_MODE=0
+    elif [ "$existing_mode" = "build" ]; then
       BUILD_MODE=1
     else
       BUILD_MODE=0
@@ -805,8 +841,13 @@ do_install_or_update() {
 
   BIND="$(strip_brackets "$BIND")"
   validate_bind "$BIND"
+  # Docker Compose port mappings require a numeric IP (not the hostname "localhost").
+  if [ "$BIND" = "localhost" ]; then
+    BIND="127.0.0.1"
+  fi
   validate_port "$PORT"
   validate_image "$IMAGE"
+  check_container_ownership
   resolve_auth_token "$existing_token"
 
   if [ "$is_update" -eq 0 ] || [ "$PORT_SET" -eq 1 ] || [ "$BIND_SET" -eq 1 ]; then
@@ -1000,11 +1041,13 @@ parse_args() {
         ;;
       --tag)
         require_arg "$1" "$#"
+        [ -n "$2" ] || die "Option '--tag' requires a non-empty tag."
         IMAGE="ghcr.io/ananyap-wdw/adtestpro:${2}"
         IMAGE_SET=1
         shift 2
         ;;
       --tag=*)
+        [ -n "${1#--tag=}" ] || die "Option '--tag' requires a non-empty tag."
         IMAGE="ghcr.io/ananyap-wdw/adtestpro:${1#--tag=}"
         IMAGE_SET=1
         shift
