@@ -36,6 +36,8 @@
 </p>
 
 <p align="center">
+  <a href="https://adtest.pro/"><strong>Sitio web</strong></a> ·
+  <a href="https://docs.adtest.pro/"><strong>Documentación</strong></a> ·
   <a href="#see-it-in-action"><strong>Ver en acción</strong></a> ·
   <a href="#quickstart"><strong>Inicio rápido</strong></a> ·
   <a href="examples/instantly-automated-outreach.pdf"><strong>Informe de ejemplo (PDF)</strong></a> ·
@@ -248,7 +250,7 @@ Las personas incluyen contexto orientado a decisión (situación, alternativa ac
 AdTestPro tiene **licencia dual**:
 
 - **Código abierto** — [GNU GPLv3](LICENSE). Gratis para usar, modificar y autoalojar si tu trabajo derivado distribuido también usa una licencia compatible con GPLv3.
-- **Comercial** — necesaria para productos propietarios o uso comercial cerrado. Consulta [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), <https://adtestpro.com/license> o escribe a <support@adtestpro.com>.
+- **Comercial** — necesaria para productos propietarios o uso comercial cerrado. Consulta [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), <https://adtest.pro/license> o escribe a <support@adtestpro.com>.
 
 <p align="center">
   <a href="#quickstart"><strong>Empezar →</strong></a> ·

@@ -36,6 +36,8 @@
 </p>
 
 <p align="center">
+  <a href="https://adtest.pro/"><strong>Website</strong></a> ·
+  <a href="https://docs.adtest.pro/"><strong>Dokumentation</strong></a> ·
   <a href="#see-it-in-action"><strong>Im Einsatz sehen</strong></a> ·
   <a href="#quickstart"><strong>Schnellstart</strong></a> ·
   <a href="examples/instantly-automated-outreach.pdf"><strong>Beispielbericht (PDF)</strong></a> ·
@@ -245,7 +247,7 @@ Issues und Pull Requests sind herzlich willkommen! Siehe [CONTRIBUTING.md](CONTR
 AdTestPro ist **dual lizenziert**:
 
 - **Open Source** — [GNU GPLv3](LICENSE). Kostenlos nutzbar, anpassbar und selbst hostbar, sofern abgeleitete veröffentlichte Werke ebenfalls unter einer GPLv3-kompatiblen Lizenz stehen.
-- **Kommerziell** — erforderlich für proprietäre oder geschlossene kommerzielle Nutzung. Siehe [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), <https://adtestpro.com/license> oder <support@adtestpro.com>.
+- **Kommerziell** — erforderlich für proprietäre oder geschlossene kommerzielle Nutzung. Siehe [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md), <https://adtest.pro/license> oder <support@adtestpro.com>.
 
 <p align="center">
   <a href="#quickstart"><strong>Loslegen →</strong></a> ·

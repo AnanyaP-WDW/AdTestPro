@@ -12,7 +12,7 @@ AdTestPro is **dual-licensed**:
 
 Per-developer, team, and organization commercial licenses are available:
 
-- **Website**: <https://adtestpro.com/license>
+- **Website**: <https://adtest.pro/license>
 - **Email**: <support@adtestpro.com>
 
 ---
