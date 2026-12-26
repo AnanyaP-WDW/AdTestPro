@@ -33,6 +33,8 @@
 </p>
 
 <p align="center">
+  <a href="https://adtest.pro/"><strong>官网</strong></a> ·
+  <a href="https://docs.adtest.pro/"><strong>文档</strong></a> ·
   <a href="#see-it-in-action"><strong>查看效果</strong></a> ·
   <a href="#quickstart"><strong>快速开始</strong></a> ·
   <a href="examples/instantly-automated-outreach.pdf"><strong>示例报告 (PDF)</strong></a> ·
@@ -236,7 +238,7 @@ curl -X POST http://localhost:8000/api/evaluations \
 AdTestPro 采用**双重许可**：
 
 - **开源许可** — [GNU GPLv3](LICENSE)。若你的分发衍生项目同样采用兼容 GPLv3 的协议，可免费使用、修改与自托管。
-- **商业许可** — 适用于闭源商业产品或无需履行 GPLv3 源码披露义务的商业场景。详见 [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)、访问 <https://adtestpro.com/license> 或联系 <support@adtestpro.com>。
+- **商业许可** — 适用于闭源商业产品或无需履行 GPLv3 源码披露义务的商业场景。详见 [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)、访问 <https://adtest.pro/license> 或联系 <support@adtestpro.com>。
 
 <p align="center">
   <a href="#quickstart"><strong>立即开始 →</strong></a> ·
