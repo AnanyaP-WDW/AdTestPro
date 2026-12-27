@@ -62,4 +62,5 @@ Every environment variable read directly by `app/` is listed below:
 | `ADTESTPRO_DISABLE_KEYRING` | *(unset; `1` in Docker)* | Kill-switch preventing OS keychain probing in headless/CI/container environments. |
 | `ADTESTPRO_LOG_LEVEL` | `INFO` | Standard Python log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 | `ADTESTPRO_REVISION` | `unknown` | Fallback code revision string stamped in run traces when `.git` is absent (baked at Docker build time). |
+| `ADTESTPRO_HIDE_WATERMARK` | *(unset — watermark shown)* | Set to `1` (`true`/`yes`/`on`) to disable the faint diagonal `AdTestPro · adtest.pro` watermark on exported Flash Poll and A/B PDF reports (for commercial / white-label deployments). |
 | `ALLOWED_ORIGINS` | `http://localhost:8000,http://127.0.0.1:8000` | Comma-separated origins allowed by FastAPI CORS configuration. |
