@@ -213,6 +213,7 @@ uvicorn app.main:app --reload
 | `ADTESTPRO_DATA_DIR` | no | repo root | Directory for `settings.local.json`, `preferences.json`, and `adtestpro.db` (Docker sets `/data`) |
 | `ADTESTPRO_DISABLE_KEYRING` | no | — | Set to `1` to skip OS keychain probing (headless/Docker/CI) |
 | `ADTESTPRO_REVISION` | no | — | Code revision stamped into receipts when git is unavailable (containers) |
+| `ADTESTPRO_HIDE_WATERMARK` | no | — | Set to `1` to remove the faint diagonal `AdTestPro · adtest.pro` watermark from exported PDF reports (commercial / white-label opt-out) |
 | `OPENAI_API_KEY` | no | — | Used only by `benchmarks/evaluate.py` CLI live runs |
 
 <a id="api"></a>
@@ -282,7 +283,7 @@ docker run -d --name adtestpro \
 
 - [`benchmarks/README.md`](benchmarks/README.md) — PersonaBench / AdExtract-60 / AdScore-24 protocols, gate thresholds, and what remains blocked on human data
 - [`benchmarks/evaluate.py`](benchmarks/evaluate.py) — metrics, bit-identical cached replay (`replay-cached`), live stability (`replay-fresh`), and generic-vs-specific persona ablation (`specificity`)
-- **290 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
+- **292 offline tests** (`python -m pytest tests/ -q`) exercise the Flash Poll & A/B pipelines, exact statistical engine, API, security boundary, report views, persona probe, PDF export, and self-host installer with zero network access
 
 <a id="research-grounding"></a>
 ## Research grounding

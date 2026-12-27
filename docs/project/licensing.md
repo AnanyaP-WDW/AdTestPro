@@ -18,6 +18,7 @@ AdTestPro is **dual-licensed** so individuals, researchers, and internal teams c
 
 A commercial license is required for proprietary products, closed-source commercial derivatives, hosted SaaS resale, or distributions without GPLv3 source-disclosure requirements.
 
+- **White-label PDF exports**: Commercial deployments can disable the faint diagonal `AdTestPro · adtest.pro` background watermark on exported Flash Poll and A/B PDF reports by setting `ADTESTPRO_HIDE_WATERMARK=1` (see [Configuration & Env Vars](../getting-started/configuration.md)).
 - Details: [`COMMERCIAL_LICENSE.md`](https://github.com/AnanyaP-WDW/AdTestPro/blob/main/COMMERCIAL_LICENSE.md)
 - Portal: [https://adtest.pro/license](https://adtest.pro/license)
 - Main site: [https://adtest.pro/](https://adtest.pro/)
