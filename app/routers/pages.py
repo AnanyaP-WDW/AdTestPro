@@ -46,7 +46,7 @@ from app.core.settings import (
     save_settings,
 )
 from app.report.ab_view import build_ab_report_view
-from app.report.pdf import engine_available, render_pdf
+from app.report.pdf import engine_available, render_pdf, watermark_data_uri, watermark_enabled
 from app.report.view import (
     QUESTION_LABELS,
     STATUS_LABELS,
@@ -859,6 +859,7 @@ async def run_report_pdf(request: Request, evaluation_id: str):
             ctx["for_pdf"] = True
             ctx["app_css"] = _app_css()
             ctx["logo_uri"] = _asset_data_uri("logo.svg")
+            ctx["watermark_uri"] = watermark_data_uri() if watermark_enabled() else ""
             html = tpl.env.get_template("ab_report_pdf.html").render(**ctx)
             pdf = render_pdf(html)
             return Response(
@@ -871,6 +872,7 @@ async def run_report_pdf(request: Request, evaluation_id: str):
     ctx["for_pdf"] = True
     ctx["app_css"] = _app_css()
     ctx["logo_uri"] = _asset_data_uri("logo.svg")
+    ctx["watermark_uri"] = watermark_data_uri() if watermark_enabled() else ""
     html = tpl.env.get_template("report_pdf.html").render(**ctx)
     pdf = render_pdf(html)  # no base URL: assets are inlined, Host cannot steer fetches
     return Response(
