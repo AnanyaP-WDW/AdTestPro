@@ -1,11 +1,17 @@
-"""PDF export: route, magic bytes, parity with the web report, safe failures."""
+"""PDF export: route, magic bytes, watermark & commercial opt-out, parity, safe failures."""
+
+import base64
+import re
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core import runs as runs_mod
+from app.report import pdf as pdf_mod
 from app.routers import pages as pages_mod
+from tests.test_ab_pipeline import ab_fake
+from tests.test_ab_ui import _ab_files
 from tests.test_api import FORM, _files
 from tests.test_pipeline import full_fake
 
@@ -80,3 +86,96 @@ def test_web_and_pdf_render_the_same_sections(monkeypatch):
     assert "report.pdf" in web and "report.pdf" not in pdf
     assert "data-probe-persona" in web and "data-probe-persona" not in pdf
     assert "tooltip__text" in web and "tooltip__text" not in pdf
+
+
+def _run_ab_and_get_id(c):
+    app.state.llm_client = ab_fake(n=8, question_ids=("clarity", "credibility"))
+    try:
+        r = c.post(
+            "/ab/evaluate",
+            data={
+                **FORM,
+                "question_ids": "clarity,credibility",
+                "persona_count": "8",
+                "label_a": "Control A",
+                "label_b": "Challenger B",
+                "swap_debias": "true",
+            },
+            files=_ab_files(),
+        )
+        assert r.status_code == 200, r.text
+        return runs_mod.list_runs()[0]["evaluation_id"]
+    finally:
+        app.state.llm_client = None
+
+
+def _extract_page_watermark_svg(html: str) -> str | None:
+    m = re.search(r'background-image:\s*url\("data:image/svg\+xml;base64,([^"]+)"\)', html)
+    if not m:
+        return None
+    return base64.b64decode(m.group(1)).decode("utf-8")
+
+
+def test_watermark_env_flag_parsing(monkeypatch):
+    for val in (None, "", "0", "false", "no", "off", "FALSE"):
+        if val is None:
+            monkeypatch.delenv(pdf_mod.HIDE_WATERMARK_ENV, raising=False)
+        else:
+            monkeypatch.setenv(pdf_mod.HIDE_WATERMARK_ENV, val)
+        assert pdf_mod.watermark_enabled() is True, f"Expected enabled for {val!r}"
+
+    for val in ("1", "true", "TRUE", "yes", "on", " 1 "):
+        monkeypatch.setenv(pdf_mod.HIDE_WATERMARK_ENV, val)
+        assert pdf_mod.watermark_enabled() is False, f"Expected disabled for {val!r}"
+
+    svg = pdf_mod.watermark_svg()
+    assert pdf_mod.WATERMARK_TEXT in svg
+    assert "rotate(-32" in svg
+    assert 'fill-opacity="0.06"' in svg
+    assert "&lt;script&gt;" in pdf_mod.watermark_svg("<script>")
+
+
+def test_flash_poll_and_ab_pdf_watermark_default_and_commercial_opt_out(monkeypatch):
+    """Watermark renders by default on Flash Poll & A/B PDFs and disappears when opted out."""
+    pytest.importorskip("weasyprint")
+    c = TestClient(app)
+    fp_id = _run_and_get_id(c, monkeypatch)
+    ab_id = _run_ab_and_get_id(c)
+
+    captured_html: list[str] = []
+    real_render_pdf = pdf_mod.render_pdf
+
+    def spy_render_pdf(html: str, base_url=None) -> bytes:
+        captured_html.append(html)
+        return real_render_pdf(html, base_url=base_url)
+
+    monkeypatch.setattr(pages_mod, "render_pdf", spy_render_pdf)
+
+    for eid in (fp_id, ab_id):
+        # Default: watermark enabled
+        monkeypatch.delenv(pdf_mod.HIDE_WATERMARK_ENV, raising=False)
+        captured_html.clear()
+        r_wm = c.get(f"/runs/{eid}/report.pdf")
+        assert r_wm.status_code == 200
+        assert r_wm.headers["content-type"] == "application/pdf"
+        assert r_wm.content.startswith(b"%PDF")
+        assert len(captured_html) == 1
+        wm_svg = _extract_page_watermark_svg(captured_html[0])
+        assert wm_svg is not None, f"Watermark missing from default PDF HTML for {eid}"
+        assert pdf_mod.WATERMARK_TEXT in wm_svg
+        assert "rotate(-32" in wm_svg
+        assert "background: transparent" in captured_html[0]
+
+        # Commercial opt-out: ADTESTPRO_HIDE_WATERMARK=1 removes watermark cleanly
+        monkeypatch.setenv(pdf_mod.HIDE_WATERMARK_ENV, "1")
+        captured_html.clear()
+        r_clean = c.get(f"/runs/{eid}/report.pdf")
+        assert r_clean.status_code == 200
+        assert r_clean.headers["content-type"] == "application/pdf"
+        assert r_clean.content.startswith(b"%PDF")
+        assert len(captured_html) == 1
+        assert _extract_page_watermark_svg(captured_html[0]) is None
+        assert "background-image:" not in captured_html[0]
+        assert "background: #fff" in captured_html[0]
+        # Watermarked PDF embeds the extra watermark vector layer vs clean PDF.
+        assert len(r_wm.content) > len(r_clean.content)
