@@ -72,6 +72,14 @@ REFUNDABLE_STATUSES = frozenset({"pipeline_error", "budget_exhausted", "insuffic
 
 _pdf_sem: Optional[asyncio.Semaphore] = None
 _pdf_sem_loop: Optional[asyncio.AbstractEventLoop] = None
+# Strong references to in-flight background tasks (prevents premature GC).
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def _track_background_task(task: asyncio.Task) -> None:
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    task.add_done_callback(consume_task_error)
 
 
 def _pdf_semaphore() -> asyncio.Semaphore:
@@ -389,6 +397,18 @@ async def evaluate_page(
                     )
                     return
                 await credits_client.settle_credits(uid, eid)
+            except asyncio.CancelledError:
+                try:
+                    refunded = await asyncio.shield(credits_client.refund_credits(uid, eid))
+                except Exception:
+                    refunded = False
+                ACTIVE.record_failure(
+                    eid,
+                    "Evaluation was interrupted by a server restart.",
+                    refunded=refunded,
+                    scope_key=scope_key,
+                )
+                raise
             except Exception:
                 refunded = await credits_client.refund_credits(uid, eid)
                 ACTIVE.record_failure(
@@ -401,7 +421,7 @@ async def evaluate_page(
                 ACTIVE.finish(eid, scope_key=scope_key)
 
         task = asyncio.create_task(_run_cloud_tracked())
-        task.add_done_callback(consume_task_error)
+        _track_background_task(task)
         # Immediate 303 redirect avoids Cloudflare 524 (100s) timeout on long runs.
         return RedirectResponse(url=f"/runs/{eid}/live", status_code=303)
 
@@ -685,6 +705,18 @@ async def ab_evaluate_page(
                     )
                     return
                 await credits_client.settle_credits(uid, eid)
+            except asyncio.CancelledError:
+                try:
+                    refunded = await asyncio.shield(credits_client.refund_credits(uid, eid))
+                except Exception:
+                    refunded = False
+                ACTIVE.record_failure(
+                    eid,
+                    "A/B evaluation was interrupted by a server restart.",
+                    refunded=refunded,
+                    scope_key=scope_key,
+                )
+                raise
             except Exception:
                 refunded = await credits_client.refund_credits(uid, eid)
                 ACTIVE.record_failure(
@@ -697,7 +729,7 @@ async def ab_evaluate_page(
                 ACTIVE.finish(eid, scope_key=scope_key)
 
         task = asyncio.create_task(_run_cloud_ab())
-        task.add_done_callback(consume_task_error)
+        _track_background_task(task)
         return RedirectResponse(url=f"/runs/{eid}/live", status_code=303)
 
     if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids)):

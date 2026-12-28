@@ -257,76 +257,77 @@ def test_cloud_trust_boundary_and_disabled_v1_routes(cloud_env):
 
 def test_async_redirect_multitenant_isolation_and_probe_cap(cloud_env):
     store, credit_log = cloud_env
-    c = TestClient(app)
     hdr_a = _user_headers("user-a", "a@example.com")
     hdr_b = _user_headers("user-b", "b@example.com")
 
-    # Free user cannot exceed 12 personas (rejected BEFORE credit reservation).
-    r_cap = c.post(
-        "/evaluate",
-        headers=hdr_a,
-        data=_brief_form(persona_count=15),
-        files={"image": ("ad.png", _png_bytes(), "image/png")},
-    )
-    assert r_cap.status_code == 422
-    assert credit_log["reserved"] == []
+    # Use TestClient as a context manager so background tasks run on one persistent lifespan event loop.
+    with TestClient(app) as c:
+        # Free user cannot exceed 12 personas (rejected BEFORE credit reservation).
+        r_cap = c.post(
+            "/evaluate",
+            headers=hdr_a,
+            data=_brief_form(persona_count=15),
+            files={"image": ("ad.png", _png_bytes(), "image/png")},
+        )
+        assert r_cap.status_code == 422
+        assert credit_log["reserved"] == []
 
-    # Valid submission returns immediate 303 redirect to /runs/{eid}/live (no Cloudflare 524!).
-    r = c.post(
-        "/evaluate",
-        headers=hdr_a,
-        data=_brief_form(persona_count=2),
-        files={"image": ("ad.png", _png_bytes(), "image/png")},
-        follow_redirects=False,
-    )
-    assert r.status_code == 303
-    loc = r.headers["location"]
-    assert loc.startswith("/runs/eval-") and loc.endswith("/live")
-    eid = loc.split("/")[2]
+        # Valid submission returns immediate 303 redirect to /runs/{eid}/live (no Cloudflare 524!).
+        r = c.post(
+            "/evaluate",
+            headers=hdr_a,
+            data=_brief_form(persona_count=2),
+            files={"image": ("ad.png", _png_bytes(), "image/png")},
+            follow_redirects=False,
+        )
+        assert r.status_code == 303
+        loc = r.headers["location"]
+        assert loc.startswith("/runs/eval-") and loc.endswith("/live")
+        eid = loc.split("/")[2]
 
-    # Wait briefly for background FakeOpenAIClient task to settle.
-    deadline = time.time() + 5.0
-    while time.time() < deadline:
-        st = c.get(f"/runs/{eid}/status", headers=hdr_a).json()
-        if st["state"] == "done":
-            break
-        time.sleep(0.05)
-    assert c.get(f"/runs/{eid}/status", headers=hdr_a).json()["state"] == "done"
-    assert len(credit_log["reserved"]) == 1 and credit_log["reserved"][0][3] == 1
-    assert len(credit_log["settled"]) == 1 and credit_log["refunded"] == []
+        # Wait briefly for background FakeOpenAIClient task to settle.
+        deadline = time.time() + 5.0
+        while time.time() < deadline:
+            st = c.get(f"/runs/{eid}/status", headers=hdr_a).json()
+            if st["state"] == "done":
+                break
+            time.sleep(0.05)
+        assert c.get(f"/runs/{eid}/status", headers=hdr_a).json()["state"] == "done"
+        assert len(credit_log["reserved"]) == 1 and credit_log["reserved"][0][3] == 1
+        assert len(credit_log["settled"]) == 1 and credit_log["refunded"] == []
 
-    # Owner can view run, list it, and download PDF; another tenant gets 404 everywhere (zero IDOR).
-    assert c.get(f"/runs/{eid}", headers=hdr_a).status_code == 200
-    assert eid in c.get("/runs", headers=hdr_a).text
-    assert c.get(f"/runs/{eid}", headers=hdr_b).status_code == 404
-    assert eid not in c.get("/runs", headers=hdr_b).text
-    assert c.get(f"/runs/{eid}/report.pdf", headers=hdr_b).status_code == 404
-    assert c.get(f"/runs/{eid}/status", headers=hdr_b).json()["state"] == "unknown"
+        # Owner can view run, list it, and download PDF; another tenant gets 404 everywhere (zero IDOR).
+        assert c.get(f"/runs/{eid}", headers=hdr_a).status_code == 200
+        assert eid in c.get("/runs", headers=hdr_a).text
+        assert c.get(f"/runs/{eid}", headers=hdr_b).status_code == 404
+        assert eid not in c.get("/runs", headers=hdr_b).text
+        assert c.get(f"/runs/{eid}/report.pdf", headers=hdr_b).status_code == 404
+        assert c.get(f"/runs/{eid}/status", headers=hdr_b).json()["state"] == "unknown"
 
-    # User A's remembered brief does NOT leak into User B's form.
-    assert "Cold-brew coffee concentrate" in c.get("/", headers=hdr_a).text
-    assert "Cold-brew coffee concentrate" not in c.get("/", headers=hdr_b).text
+        # User A's remembered brief does NOT leak into User B's form.
+        assert "Cold-brew coffee concentrate" in c.get("/", headers=hdr_a).text
+        assert "Cold-brew coffee concentrate" not in c.get("/", headers=hdr_b).text
 
-    # Active slot is per-user: claim slot for user-a, verify user-b still loads / normally.
-    assert ACTIVE.claim("eval-busy-a", scope_key="user-a")
-    assert c.get("/", headers=hdr_a, follow_redirects=False).status_code == 303
-    assert c.get("/", headers=hdr_b, follow_redirects=False).status_code == 200
-    ACTIVE.finish("eval-busy-a", scope_key="user-a")
+        # Active slot is per-user: claim slot for user-a, verify user-b still loads / normally.
+        assert ACTIVE.claim("eval-busy-a", scope_key="user-a")
+        assert c.get("/", headers=hdr_a, follow_redirects=False).status_code == 303
+        assert c.get("/", headers=hdr_b, follow_redirects=False).status_code == 200
+        ACTIVE.finish("eval-busy-a", scope_key="user-a")
 
-    # Probe ownership + server-side turn cap.
-    pid = store.runs[eid]["result"]["personas"]["personas"][0]["id"]
-    assert c.post(
-        f"/api/runs/{eid}/probe",
-        headers=hdr_b,
-        json={"persona_id": pid, "message": "Why?", "history": []},
-    ).status_code == 404
+        # Probe ownership + server-side turn cap.
+        pid = store.runs[eid]["result"]["personas"]["personas"][0]["id"]
+        assert c.post(
+            f"/api/runs/{eid}/probe",
+            headers=hdr_b,
+            json={"persona_id": pid, "message": "Why?", "history": []},
+        ).status_code == 404
 
-    store.probe_counts[eid] = 25
-    assert c.post(
-        f"/api/runs/{eid}/probe",
-        headers=hdr_a,
-        json={"persona_id": pid, "message": "Why?", "history": []},
-    ).status_code == 429
+        store.probe_counts[eid] = 25
+        assert c.post(
+            f"/api/runs/{eid}/probe",
+            headers=hdr_a,
+            json={"persona_id": pid, "message": "Why?", "history": []},
+        ).status_code == 429
 
 
 def test_provider_failure_triggers_automatic_credit_refund(cloud_env, monkeypatch):
@@ -337,30 +338,30 @@ def test_provider_failure_triggers_automatic_credit_refund(cloud_env, monkeypatc
 
     monkeypatch.setattr("app.routers.pages.run_pipeline", boom)
 
-    c = TestClient(app)
-    hdr_a = _user_headers("user-a", "a@example.com")
-    r = c.post(
-        "/evaluate",
-        headers=hdr_a,
-        data=_brief_form(persona_count=2),
-        files={"image": ("ad.png", _png_bytes(), "image/png")},
-        follow_redirects=False,
-    )
-    assert r.status_code == 303
-    eid = r.headers["location"].split("/")[2]
+    with TestClient(app) as c:
+        hdr_a = _user_headers("user-a", "a@example.com")
+        r = c.post(
+            "/evaluate",
+            headers=hdr_a,
+            data=_brief_form(persona_count=2),
+            files={"image": ("ad.png", _png_bytes(), "image/png")},
+            follow_redirects=False,
+        )
+        assert r.status_code == 303
+        eid = r.headers["location"].split("/")[2]
 
-    deadline = time.time() + 5.0
-    st = {}
-    while time.time() < deadline:
-        st = c.get(f"/runs/{eid}/status", headers=hdr_a).json()
-        if st["state"] == "failed":
-            break
-        time.sleep(0.05)
+        deadline = time.time() + 5.0
+        st = {}
+        while time.time() < deadline:
+            st = c.get(f"/runs/{eid}/status", headers=hdr_a).json()
+            if st["state"] == "failed":
+                break
+            time.sleep(0.05)
 
-    assert st["state"] == "failed"
-    assert st["refunded"] is True
-    assert len(credit_log["refunded"]) == 1
-    assert credit_log["settled"] == []
+        assert st["state"] == "failed"
+        assert st["refunded"] is True
+        assert len(credit_log["refunded"]) == 1
+        assert credit_log["settled"] == []
 
 
 def test_free_vs_pro_pdf_watermark(cloud_env, monkeypatch):
@@ -374,32 +375,32 @@ def test_free_vs_pro_pdf_watermark(cloud_env, monkeypatch):
     monkeypatch.setattr("app.routers.pages.engine_available", lambda: True)
     monkeypatch.setattr("app.routers.pages.render_pdf", fake_render_pdf)
 
-    c = TestClient(app)
-    hdr_free = _user_headers("user-a", "a@example.com", plan="free", status="none")
-    hdr_pro = _user_headers("user-a", "a@example.com", plan="pro", status="active", monthly=100)
+    with TestClient(app) as c:
+        hdr_free = _user_headers("user-a", "a@example.com", plan="free", status="none")
+        hdr_pro = _user_headers("user-a", "a@example.com", plan="pro", status="active", monthly=100)
 
-    r = c.post(
-        "/evaluate",
-        headers=hdr_free,
-        data=_brief_form(persona_count=2),
-        files={"image": ("ad.png", _png_bytes(), "image/png")},
-        follow_redirects=False,
-    )
-    eid = r.headers["location"].split("/")[2]
-    deadline = time.time() + 5.0
-    while time.time() < deadline:
-        if c.get(f"/runs/{eid}/status", headers=hdr_free).json()["state"] == "done":
-            break
-        time.sleep(0.05)
+        r = c.post(
+            "/evaluate",
+            headers=hdr_free,
+            data=_brief_form(persona_count=2),
+            files={"image": ("ad.png", _png_bytes(), "image/png")},
+            follow_redirects=False,
+        )
+        eid = r.headers["location"].split("/")[2]
+        deadline = time.time() + 5.0
+        while time.time() < deadline:
+            if c.get(f"/runs/{eid}/status", headers=hdr_free).json()["state"] == "done":
+                break
+            time.sleep(0.05)
 
-    r_free_pdf = c.get(f"/runs/{eid}/report.pdf", headers=hdr_free)
-    assert r_free_pdf.status_code == 200
-    assert "data:image/svg+xml;base64," in captured_html[-1]  # watermark present on Free
+        r_free_pdf = c.get(f"/runs/{eid}/report.pdf", headers=hdr_free)
+        assert r_free_pdf.status_code == 200
+        assert "data:image/svg+xml;base64," in captured_html[-1]  # watermark present on Free
 
-    r_pro_pdf = c.get(f"/runs/{eid}/report.pdf", headers=hdr_pro)
-    assert r_pro_pdf.status_code == 200
-    # Logo SVG is present, diagonal watermark background-image is absent on Pro!
-    assert "pdf-watermark" not in captured_html[-1] or "background-image: url('')" in captured_html[-1] or captured_html[-1].count("data:image/svg+xml;base64,") < captured_html[-2].count("data:image/svg+xml;base64,")
+        r_pro_pdf = c.get(f"/runs/{eid}/report.pdf", headers=hdr_pro)
+        assert r_pro_pdf.status_code == 200
+        # Logo SVG is present, diagonal watermark background-image is absent on Pro!
+        assert "pdf-watermark" not in captured_html[-1] or "background-image: url('')" in captured_html[-1] or captured_html[-1].count("data:image/svg+xml;base64,") < captured_html[-2].count("data:image/svg+xml;base64,")
 
 
 def test_cloud_ui_chrome_and_verification_banner(cloud_env):
