@@ -44,6 +44,26 @@ jobs:
       - name: Verify deterministic cached replay
         run: python benchmarks/evaluate.py replay-cached
 
+  cloud-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloud/gateway/package-lock.json
+      - name: Install cloud gateway dependencies
+        working-directory: cloud/gateway
+        run: npm ci --include=dev
+      - name: Typecheck, build, and test cloud gateway
+        working-directory: cloud/gateway
+        run: |
+          npm run typecheck
+          npm run build
+          npm test
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -58,18 +78,18 @@ jobs:
           cache-to: type=gha,mode=max
 
   # Required branch-protection gate: reports the exact "tests" check name
-  # while gating all matrix Python versions and the Docker build.
+  # while gating all matrix Python versions, cloud-gateway, and the Docker build.
   tests:
     name: tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [test-matrix, docker]
+    needs: [test-matrix, cloud-gateway, docker]
     steps:
       - name: Verify all required CI jobs passed
         run: |
-          if [ "${{ needs.test-matrix.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
-            echo "CI failed: test-matrix=${{ needs.test-matrix.result }}, docker=${{ needs.docker.result }}"
+          if [ "${{ needs.test-matrix.result }}" != "success" ] || [ "${{ needs.cloud-gateway.result }}" != "success" ] || [ "${{ needs.docker.result }}" != "success" ]; then
+            echo "CI failed: test-matrix=${{ needs.test-matrix.result }}, cloud-gateway=${{ needs.cloud-gateway.result }}, docker=${{ needs.docker.result }}"
             exit 1
           fi
           echo "All required checks passed."

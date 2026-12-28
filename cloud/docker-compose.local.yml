@@ -1,0 +1,74 @@
+# Local end-to-end Docker Compose stack for testing AdTestPro Cloud with PostgreSQL 16.
+# Usage:
+#   docker compose -f cloud/docker-compose.local.yml up --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: adtestpro
+      POSTGRES_PASSWORD: adtestpro-dev-password
+      POSTGRES_DB: adtestpro_cloud
+    volumes:
+      - adtestpro-cloud-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adtestpro -d adtestpro_cloud"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  adtestpro-engine:
+    build:
+      context: ..
+      dockerfile: cloud/Dockerfile.engine
+    environment:
+      ADTESTPRO_CLOUD_MODE: "1"
+      ADTESTPRO_DISABLE_KEYRING: "1"
+      DATABASE_URL: postgresql://adtestpro:adtestpro-dev-password@postgres:5432/adtestpro_cloud
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-dev-only-internal-proxy-secret-64-chars-long-00000000000000000000}
+      CLOUD_GATEWAY_INTERNAL_URL: http://cloud-gateway:3001
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ADTESTPRO_BASE_URL: ${ADTESTPRO_BASE_URL:-https://openrouter.ai/api/v1}
+      ADTESTPRO_MODEL: ${ADTESTPRO_MODEL:-openai/gpt-4o-mini}
+      ADTESTPRO_MODELS: ${ADTESTPRO_MODELS:-}
+      ADTESTPRO_MAX_CONCURRENCY: "8"
+      ADTESTPRO_MAX_CONCURRENT_RUNS: "4"
+      TRIAL_CREDITS: "6"
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cloud-gateway:
+    build:
+      context: ..
+      dockerfile: cloud/gateway/Dockerfile
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      INTERNAL_PORT: "3001"
+      DATABASE_URL: postgresql://adtestpro:adtestpro-dev-password@postgres:5432/adtestpro_cloud
+      BETTER_AUTH_URL: http://localhost:3000
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-dev-only-better-auth-secret-64-chars-long-11111111111111111111111}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET:-dev-only-internal-proxy-secret-64-chars-long-00000000000000000000}
+      ADTESTPRO_ENGINE_URL: http://adtestpro-engine:8000
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: AdTestPro <noreply@adtest.pro>
+      KELVIQ_ENV: sandbox
+      KELVIQ_SERVER_API_KEY: ${KELVIQ_SERVER_API_KEY:-}
+      KELVIQ_WEBHOOK_SECRET: ${KELVIQ_WEBHOOK_SECRET:-dev-webhook-secret}
+      KELVIQ_PRO_PLAN_ID: ${KELVIQ_PRO_PLAN_ID:-pro-monthly}
+      TRIAL_CREDITS: "6"
+      PRO_MONTHLY_CREDITS: "100"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      adtestpro-engine:
+        condition: service_healthy
+
+volumes:
+  adtestpro-cloud-pg:

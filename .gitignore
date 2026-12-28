@@ -152,3 +152,9 @@ preferences.json
 adtestpro.db
 adtestpro.db-*
 data/
+
+# Cloud gateway build artifacts & dependencies
+cloud/gateway/node_modules/
+cloud/gateway/dist/
+cloud/.env
+!cloud/.env.example
