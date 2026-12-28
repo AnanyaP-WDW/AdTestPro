@@ -115,28 +115,63 @@ class ActiveRun:
         }
 
 
+DEFAULT_SCOPE = "local"
+FAILURE_TTL_S = 600.0
+MAX_FAILURES = 200
+
+
+def max_concurrent_runs() -> int:
+    try:
+        return max(1, int(os.getenv("ADTESTPRO_MAX_CONCURRENT_RUNS", "8")))
+    except ValueError:
+        return 8
+
+
 class ActiveRegistry:
     def __init__(self) -> None:
-        self._run: Optional[ActiveRun] = None
+        self._runs: dict[str, ActiveRun] = {}
+        # evaluation_id -> (scope_key, error_message, refunded, recorded_monotonic)
+        self._failed: dict[str, tuple[str, str, bool, float]] = {}
+
+    def _prune_stale(self) -> None:
+        limit = ttl_s()
+        stale = [k for k, r in self._runs.items() if r.elapsed_s() > limit]
+        for k in stale:
+            self._runs.pop(k, None)
+        now = time.monotonic()
+        expired_f = [eid for eid, (_, _, _, ts) in self._failed.items() if now - ts > FAILURE_TTL_S]
+        for eid in expired_f:
+            self._failed.pop(eid, None)
 
     def claim(self, evaluation_id: str, *, kind: str = "image",
-              panel_size: int = 0, questions: int = 0) -> bool:
+              panel_size: int = 0, questions: int = 0,
+              scope_key: str = DEFAULT_SCOPE) -> bool:
         """Synchronous check-and-set: no awaits, so one event loop cannot race."""
-        if self.current() is not None:  # expires a stale entry first
+        self._prune_stale()
+        if scope_key in self._runs:
             return False
-        self._run = ActiveRun(evaluation_id=evaluation_id, kind=kind,
-                              panel_size=panel_size, questions=questions)
+        if scope_key != DEFAULT_SCOPE and len(self._runs) >= max_concurrent_runs():
+            return False
+        self._runs[scope_key] = ActiveRun(
+            evaluation_id=evaluation_id, kind=kind,
+            panel_size=panel_size, questions=questions,
+        )
         return True
 
-    def current(self) -> Optional[ActiveRun]:
-        run = self._run
+    def is_globally_busy(self, scope_key: str = DEFAULT_SCOPE) -> bool:
+        self._prune_stale()
+        return scope_key != DEFAULT_SCOPE and scope_key not in self._runs and len(self._runs) >= max_concurrent_runs()
+
+    def current(self, scope_key: str = DEFAULT_SCOPE) -> Optional[ActiveRun]:
+        run = self._runs.get(scope_key)
         if run is not None and run.elapsed_s() > ttl_s():
-            self._run = None
+            self._runs.pop(scope_key, None)
             return None
         return run
 
-    def update(self, stage: str, personas_done: int = 0, personas_total: int = 0) -> None:
-        run = self._run
+    def update(self, stage: str, personas_done: int = 0, personas_total: int = 0,
+               *, scope_key: str = DEFAULT_SCOPE) -> None:
+        run = self._runs.get(scope_key)
         if run is None:
             return
         if stage:
@@ -145,12 +180,38 @@ class ActiveRegistry:
             run.personas_done = personas_done
             run.personas_total = personas_total
 
-    def finish(self, evaluation_id: Optional[str] = None) -> None:
-        if evaluation_id is None or (self._run and self._run.evaluation_id == evaluation_id):
-            self._run = None
+    def progress_callback(self, scope_key: str = DEFAULT_SCOPE):
+        def _cb(stage: str, personas_done: int = 0, personas_total: int = 0) -> None:
+            self.update(stage, personas_done, personas_total, scope_key=scope_key)
+        return _cb
+
+    def finish(self, evaluation_id: Optional[str] = None,
+               *, scope_key: str = DEFAULT_SCOPE) -> None:
+        run = self._runs.get(scope_key)
+        if run is not None and (evaluation_id is None or run.evaluation_id == evaluation_id):
+            self._runs.pop(scope_key, None)
+
+    def record_failure(self, evaluation_id: str, message: str, *,
+                       refunded: bool = False, scope_key: str = DEFAULT_SCOPE) -> None:
+        self._prune_stale()
+        self._failed[evaluation_id] = (scope_key, message, refunded, time.monotonic())
+        while len(self._failed) > MAX_FAILURES:
+            self._failed.pop(next(iter(self._failed)))
+
+    def get_failure(self, evaluation_id: str,
+                    *, scope_key: str = DEFAULT_SCOPE) -> Optional[dict]:
+        self._prune_stale()
+        entry = self._failed.get(evaluation_id)
+        if entry is None:
+            return None
+        owner, message, refunded, _ = entry
+        if owner != scope_key:
+            return None
+        return {"error": message, "refunded": refunded}
 
     def reset(self) -> None:
-        self._run = None
+        self._runs.clear()
+        self._failed.clear()
 
 
 ACTIVE = ActiveRegistry()

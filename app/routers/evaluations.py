@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import os
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Header, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
+
+from app.cloud.context import MAX_CLOUD_PROBE_TURNS_PER_RUN, current_cloud_user, is_cloud_mode
 
 from app.core.active import ACTIVE, consume_task_error, new_ab_run_id, new_run_id
 from app.core.ab_pipeline import run_ab_pipeline
@@ -76,6 +79,11 @@ async def create_evaluation(
     image: UploadFile = File(...),
     x_idempotency_key: Optional[str] = Header(None),
 ):
+    if is_cloud_mode():
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Programmatic API is disabled in AdTestPro Cloud v1. Use the web interface."},
+        )
     key_seed = x_idempotency_key or idempotency_key
     try:
         kind = normalize_kind(creative_kind)  # cheap check before buffering up to 15MB
@@ -186,6 +194,11 @@ async def create_ab_test(
     x_idempotency_key: Optional[str] = Header(None),
 ):
     """Run a literature-grounded within-subject synthetic A/B creative test."""
+    if is_cloud_mode():
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Programmatic API is disabled in AdTestPro Cloud v1. Use the web interface."},
+        )
     key_seed = x_idempotency_key or idempotency_key
     try:
         kind = normalize_kind(creative_kind)
@@ -280,6 +293,17 @@ async def create_ab_test(
 @router.post("/runs/{evaluation_id}/probe", response_model=ProbeResponse)
 async def probe_run_persona(request: Request, evaluation_id: str, body: ProbeRequest):
     """Bounded, non-sycophantic follow-up with one persona from a stored run."""
+    cloud = is_cloud_mode()
+    cloud_user = current_cloud_user(request) if cloud else None
+    if cloud:
+        if cloud_user is None:
+            return JSONResponse(status_code=403, content={"detail": "authentication required"})
+        if not cloud_user.email_verified:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "verify your email address before probing personas"},
+            )
+
     prior_user_turns = sum(1 for t in body.history if t.role == "user")
     if prior_user_turns >= MAX_PROBE_TURNS:
         return JSONResponse(
@@ -287,7 +311,11 @@ async def probe_run_persona(request: Request, evaluation_id: str, body: ProbeReq
             content={"detail": f"probe turn limit reached ({MAX_PROBE_TURNS} max)"},
         )
     try:
-        row = runs_store.get_run(evaluation_id)
+        row = (
+            await asyncio.to_thread(runs_store.get_run, evaluation_id, user_id=cloud_user.uid)
+            if cloud and cloud_user is not None
+            else runs_store.get_run(evaluation_id)
+        )
         is_ab = row.get("run_type") == "ab_test"
         result = (
             ABTestResult.model_validate(row["result"])
@@ -305,12 +333,33 @@ async def probe_run_persona(request: Request, evaluation_id: str, body: ProbeReq
         return JSONResponse(status_code=404, content={"detail": "persona not found"})
 
     client = getattr(request.app.state, "llm_client", None)
-    settings = getattr(request.app.state, "provider_settings", None) or ProviderSettings()
-    if client is None and not settings.is_configured:
-        return JSONResponse(
-            status_code=503,
-            content={"detail": "provider not configured — add an API key in Settings"},
-        )
+    if cloud:
+        if client is None and not os.getenv("OPENAI_API_KEY", "").strip():
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "evaluation provider temporarily unavailable"},
+            )
+        from app.cloud import pg_runs
+
+        if not await asyncio.to_thread(
+            pg_runs.consume_probe_turn,
+            cloud_user.uid,
+            evaluation_id,
+            max_turns=MAX_CLOUD_PROBE_TURNS_PER_RUN,
+        ):
+            return JSONResponse(
+                status_code=429,
+                content={
+                    "detail": f"run probe limit reached ({MAX_CLOUD_PROBE_TURNS_PER_RUN} turns max per run)"
+                },
+            )
+    else:
+        settings = getattr(request.app.state, "provider_settings", None) or ProviderSettings()
+        if client is None and not settings.is_configured:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "provider not configured — add an API key in Settings"},
+            )
     try:
         if is_ab:
             reply, used_model = await probe_ab_persona(

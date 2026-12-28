@@ -5,13 +5,24 @@ from __future__ import annotations
 import asyncio
 import base64
 import io
+import os
 from dataclasses import replace
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
+from app.cloud import credits_client
+from app.cloud.context import (
+    CloudUser,
+    ab_test_cost,
+    current_cloud_user,
+    flash_poll_cost,
+    is_cloud_mode,
+    trial_credits_amount,
+)
+from app.cloud.credits_client import CreditReserveError
 from app.core.pipeline import (
     MAX_IMAGE_BYTES,
     MAX_PERSONAS,
@@ -24,7 +35,7 @@ from app.core.pipeline import (
     select_questions,
     verify_image,
 )
-from app.core.active import ACTIVE, consume_task_error, new_ab_run_id, new_run_id
+from app.core.active import ACTIVE, DEFAULT_SCOPE, consume_task_error, new_ab_run_id, new_run_id
 from app.core.ab_pipeline import run_ab_pipeline
 from app.core.media import KIND_LABELS
 from app.core.models import ABTestResult, AudienceBrief, EvaluationResult
@@ -57,14 +68,69 @@ router = APIRouter(tags=["pages"])
 
 THUMB_MAX_PX = 320  # bounded report thumbnail; originals are never stored
 LARGE_THUMB_MAX_PX = 1000  # banners/design comps must stay legible at native scale
+REFUNDABLE_STATUSES = frozenset({"pipeline_error", "budget_exhausted", "insufficient_evidence"})
+
+_pdf_sem: Optional[asyncio.Semaphore] = None
+_pdf_sem_loop: Optional[asyncio.AbstractEventLoop] = None
+
+
+def _pdf_semaphore() -> asyncio.Semaphore:
+    global _pdf_sem, _pdf_sem_loop
+    loop = asyncio.get_running_loop()
+    if _pdf_sem is None or _pdf_sem_loop is not loop:
+        _pdf_sem = asyncio.Semaphore(2)
+        _pdf_sem_loop = loop
+    return _pdf_sem
+
+
+async def _render_pdf_async(html: str) -> bytes:
+    """Offload synchronous WeasyPrint rendering so multi-tenant event loop never stalls."""
+    async with _pdf_semaphore():
+        return await asyncio.to_thread(render_pdf, html)
 
 
 def _templates(request: Request):
     return request.app.state.templates
 
 
+def _cloud_ctx(request: Request) -> dict:
+    cloud = is_cloud_mode()
+    user = current_cloud_user(request) if cloud else None
+    return {
+        "cloud_mode": cloud,
+        "cloud_user": user,
+        "trial_credits": trial_credits_amount(),
+    }
+
+
+def _render(request: Request, template_name: str, ctx: dict, *, status_code: int = 200):
+    merged = {**_cloud_ctx(request), **ctx}
+    return _templates(request).TemplateResponse(request, template_name, merged, status_code=status_code)
+
+
+def _scope(request: Request) -> tuple[str, Optional[str], Optional[CloudUser]]:
+    """Return (active_scope_key, runs_user_id, cloud_user)."""
+    if is_cloud_mode():
+        user = current_cloud_user(request)
+        if user is None:
+            raise PermissionError("cloud user context missing")
+        return user.uid, user.uid, user
+    return DEFAULT_SCOPE, None, None
+
+
+async def _db_call(fn, *args, **kwargs):
+    """Offload blocking Postgres I/O off the asyncio event loop in cloud mode."""
+    if is_cloud_mode():
+        return await asyncio.to_thread(fn, *args, **kwargs)
+    return fn(*args, **kwargs)
+
+
 def _readiness(request: Request) -> tuple[bool, list[str]]:
-    """Provider is ready iff a stored API key is active (env key is not read)."""
+    """Provider is ready iff a stored API key is active (or server env key in cloud mode)."""
+    if is_cloud_mode():
+        if os.getenv("OPENAI_API_KEY", "").strip() or getattr(request.app.state, "llm_client", None) is not None:
+            return True, []
+        return False, ["Cloud LLM provider"]
     settings = getattr(request.app.state, "provider_settings", None) or ProviderSettings()
     if settings.is_configured:
         return True, []
@@ -126,42 +192,50 @@ def _field_errors(form: dict) -> dict[str, str]:
 
 @router.get("/", response_class=HTMLResponse)
 async def form_page(request: Request):
-    active = ACTIVE.current()
+    scope_key, user_id, cloud_user = _scope(request)
+    active = ACTIVE.current(scope_key)
     if active is not None:
-        # One run at a time: every visitor lands on the live view.
+        # One run at a time per user: land on the live view.
         return RedirectResponse(url=f"/runs/{active.evaluation_id}/live", status_code=303)
     ready, missing = _readiness(request)
-    prefs = prefs_store.load_prefs()
-    return _templates(request).TemplateResponse(request, "form.html", {
+    prefs = await _db_call(prefs_store.load_prefs, user_id=user_id)
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+    default_n = min(prefs_store.persona_count(prefs, PERSONA_COUNT), user_max)
+    return _render(request, "form.html", {
         "ready": ready, "ready_missing": missing, "nav": "evaluate",
         "form_values": prefs_store.form_values(prefs), "field_errors": {},
         "selected_questions": prefs_store.question_ids(prefs),
         "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
-        "persona_count_default": prefs_store.persona_count(prefs, PERSONA_COUNT),
-        "persona_count_max": MAX_PERSONAS,
+        "persona_count_default": default_n,
+        "persona_count_max": user_max,
         "creative_kind": prefs_store.creative_kind(prefs),
     })
 
 
 @router.post("/preferences/clear")
-async def clear_preferences():
+async def clear_preferences(request: Request):
     """Forget the remembered evaluation-form inputs (never stored the image)."""
-    prefs_store.clear_prefs()
+    _, user_id, _ = _scope(request)
+    await _db_call(prefs_store.clear_prefs, user_id=user_id)
     return RedirectResponse(url="/", status_code=303)
 
 
 def _render_form_error(request: Request, status: int, title: str, errors: dict[str, str],
-                       form_values: dict, qids: list[str], creative_kind: str = "image"):
+                       form_values: dict, qids: list[str], creative_kind: str = "image",
+                       billing_error: Optional[str] = None):
     ready, missing = _readiness(request)
-    return _templates(request).TemplateResponse(request, "form.html", {
+    cloud_user = current_cloud_user(request) if is_cloud_mode() else None
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+    return _render(request, "form.html", {
         "ready": ready, "ready_missing": missing, "nav": "evaluate",
         "submit_error": title, "field_errors": errors, "form_values": form_values,
         "selected_questions": qids,
         "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
-        "persona_count_default": PERSONA_COUNT, "persona_count_max": MAX_PERSONAS,
+        "persona_count_default": PERSONA_COUNT, "persona_count_max": user_max,
         "creative_kind": creative_kind,
+        "billing_error": billing_error,
     }, status_code=status)
 
 
@@ -211,7 +285,11 @@ async def evaluate_page(
     }
     keep = dict(brief_data, persona_count=persona_count, creative_kind=creative_kind)
 
-    # Boundary validation before any LLM call; values preserved on failure.
+    scope_key, user_id, cloud_user = _scope(request)
+    cloud = is_cloud_mode()
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+
+    # Boundary validation before any LLM call or credit deduction; values preserved on failure.
     errors = _field_errors(brief_data)
     try:
         kind = normalize_kind(creative_kind)
@@ -220,6 +298,10 @@ async def evaluate_page(
         errors["creative_kind"] = "Pick a supported creative type."
     if not (1 <= persona_count <= MAX_PERSONAS):
         errors["persona_count"] = f"Panel size must be between 1 and {MAX_PERSONAS}."
+    elif cloud_user and persona_count > user_max:
+        errors["persona_count"] = (
+            f"Free accounts support up to {user_max} personas. Upgrade to Pro for panels up to {MAX_PERSONAS}."
+        )
     if not qids:
         errors["question_ids"] = "Select at least one question."
     else:
@@ -233,11 +315,11 @@ async def evaluate_page(
 
     # Remember the valid inputs for next time (never the image).
     try:
-        prefs_store.save_prefs(prefs_store.snapshot(keep, persona_count, qids))
-    except OSError:
-        pass  # a read-only data dir must never break a run
+        await _db_call(prefs_store.save_prefs, prefs_store.snapshot(keep, persona_count, qids), user_id=user_id)
+    except Exception:
+        pass  # a read-only data dir or transient prefs write must never break a run
 
-    active = ACTIVE.current()
+    active = ACTIVE.current(scope_key)
     if active is not None:
         return RedirectResponse(url=f"/runs/{active.evaluation_id}/live?busy=1",
                                 status_code=303)
@@ -251,12 +333,82 @@ async def evaluate_page(
                                   {"image": str(e)}, keep, qids, kind)
 
     eid = new_run_id()
+    client = getattr(request.app.state, "llm_client", None)
+
+    if cloud and cloud_user is not None:
+        if ACTIVE.is_globally_busy(scope_key):
+            return _render_form_error(
+                request, 503,
+                "AdTestPro Cloud is at peak capacity right now. Please retry in a moment.",
+                {}, keep, qids, kind,
+            )
+        cost = flash_poll_cost(persona_count)
+        try:
+            await credits_client.reserve_credits(cloud_user.uid, eid, "flash_poll", cost)
+        except CreditReserveError as e:
+            status = 402 if e.code == "insufficient_credits" else (403 if e.code == "email_unverified" else 503)
+            return _render_form_error(request, status, e.message, {}, keep, qids, kind, billing_error=e.code)
+
+        if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids), scope_key=scope_key):
+            await credits_client.refund_credits(cloud_user.uid, eid)
+            current = ACTIVE.current(scope_key)
+            target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/"
+            return RedirectResponse(url=target, status_code=303)
+
+        uid = cloud_user.uid
+
+        async def _run_cloud_tracked() -> None:
+            try:
+                result = await run_pipeline(
+                    brief_data=brief_data, image=content,
+                    filename=image.filename or "upload",
+                    content_type=mime,
+                    question_ids=qids, client=client, persona_count=persona_count,
+                    kind=kind, evaluation_id=eid, progress=ACTIVE.progress_callback(scope_key),
+                )
+                if result.status in REFUNDABLE_STATUSES:
+                    refunded = await credits_client.refund_credits(uid, eid)
+                    ACTIVE.record_failure(
+                        eid,
+                        "Evaluation provider failed to complete this run.",
+                        refunded=refunded,
+                        scope_key=scope_key,
+                    )
+                    return
+                thumb = _thumbnail_uri(
+                    content, mime,
+                    LARGE_THUMB_MAX_PX if kind in ("banner", "design") else THUMB_MAX_PX)
+                recorded = await asyncio.to_thread(runs_store.record, result, thumb, user_id=uid)
+                if recorded is None:
+                    refunded = await credits_client.refund_credits(uid, eid)
+                    ACTIVE.record_failure(
+                        eid,
+                        "Could not save evaluation report.",
+                        refunded=refunded,
+                        scope_key=scope_key,
+                    )
+                    return
+                await credits_client.settle_credits(uid, eid)
+            except Exception:
+                refunded = await credits_client.refund_credits(uid, eid)
+                ACTIVE.record_failure(
+                    eid,
+                    "Evaluation failed unexpectedly. Check inputs and retry.",
+                    refunded=refunded,
+                    scope_key=scope_key,
+                )
+            finally:
+                ACTIVE.finish(eid, scope_key=scope_key)
+
+        task = asyncio.create_task(_run_cloud_tracked())
+        task.add_done_callback(consume_task_error)
+        # Immediate 303 redirect avoids Cloudflare 524 (100s) timeout on long runs.
+        return RedirectResponse(url=f"/runs/{eid}/live", status_code=303)
+
     if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids)):
         current = ACTIVE.current()
         target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/"
         return RedirectResponse(url=target, status_code=303)
-
-    client = getattr(request.app.state, "llm_client", None)
 
     async def _run_tracked() -> tuple[EvaluationResult, Optional[str], Optional[str]]:
         try:
@@ -282,16 +434,16 @@ async def evaluate_page(
         result, thumb_uri, recorded = await asyncio.shield(task)
     except Exception:
         # Safe error page: never expose raw tracebacks outward.
-        return tpl.TemplateResponse(request, "results.html",
-                                    {"error": "Evaluation failed. Check inputs and retry.",
-                                     "result": None, "ready": _readiness(request)[0],
-                                     "nav": "evaluate", "form_values": keep}, status_code=502)
+        return _render(request, "results.html",
+                       {"error": "Evaluation failed. Check inputs and retry.",
+                        "result": None, "ready": _readiness(request)[0],
+                        "nav": "evaluate", "form_values": keep}, status_code=502)
     ctx = {
         "error": None, "ready": _readiness(request)[0], "nav": "evaluate",
         **_results_ctx(result, qids, thumb_uri, persona_count,
                        pdf_available=(recorded is not None and engine_available())),
     }
-    return tpl.TemplateResponse(request, "results.html", ctx)
+    return _render(request, "results.html", ctx)
 
 
 # ---------------------------------------------------------------- A/B creative test
@@ -322,39 +474,46 @@ def _render_ab_form_error(
     qids: list[str],
     creative_kind: str = "image",
     swap_debias: bool = True,
+    billing_error: Optional[str] = None,
 ):
     ready, missing = _readiness(request)
-    return _templates(request).TemplateResponse(request, "ab_form.html", {
+    cloud_user = current_cloud_user(request) if is_cloud_mode() else None
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+    return _render(request, "ab_form.html", {
         "ready": ready, "ready_missing": missing, "nav": "ab",
         "submit_error": title, "field_errors": errors, "form_values": form_values,
         "selected_questions": qids,
         "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
         "persona_count_default": form_values.get("persona_count", PERSONA_COUNT),
-        "persona_count_max": MAX_PERSONAS,
+        "persona_count_max": user_max,
         "creative_kind": creative_kind,
         "swap_debias": swap_debias,
+        "billing_error": billing_error,
     }, status_code=status)
 
 
 @router.get("/ab", response_class=HTMLResponse)
 async def ab_form_page(request: Request):
-    active = ACTIVE.current()
+    scope_key, user_id, cloud_user = _scope(request)
+    active = ACTIVE.current(scope_key)
     if active is not None:
         return RedirectResponse(url=f"/runs/{active.evaluation_id}/live", status_code=303)
     ready, missing = _readiness(request)
-    prefs = prefs_store.load_prefs()
+    prefs = await _db_call(prefs_store.load_prefs, user_id=user_id)
     form_vals = prefs_store.form_values(prefs)
     form_vals.setdefault("label_a", "Creative A")
     form_vals.setdefault("label_b", "Creative B")
-    return _templates(request).TemplateResponse(request, "ab_form.html", {
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+    default_n = min(prefs_store.persona_count(prefs, PERSONA_COUNT), user_max)
+    return _render(request, "ab_form.html", {
         "ready": ready, "ready_missing": missing, "nav": "ab",
         "form_values": form_vals, "field_errors": {},
         "selected_questions": prefs_store.question_ids(prefs),
         "question_ids_list": QUESTION_IDS,
         "q_texts": {q.id: q.text for q in QUESTIONS.values()},
-        "persona_count_default": prefs_store.persona_count(prefs, PERSONA_COUNT),
-        "persona_count_max": MAX_PERSONAS,
+        "persona_count_default": default_n,
+        "persona_count_max": user_max,
         "creative_kind": prefs_store.creative_kind(prefs),
         "swap_debias": True,
     })
@@ -404,6 +563,10 @@ async def ab_evaluate_page(
         label_a=clean_label_a, label_b=clean_label_b,
     )
 
+    scope_key, user_id, cloud_user = _scope(request)
+    cloud = is_cloud_mode()
+    user_max = cloud_user.max_personas if cloud_user else MAX_PERSONAS
+
     errors = _field_errors(brief_data)
     try:
         kind = normalize_kind(creative_kind)
@@ -412,6 +575,10 @@ async def ab_evaluate_page(
         errors["creative_kind"] = "Pick a supported creative type."
     if not (1 <= persona_count <= MAX_PERSONAS):
         errors["persona_count"] = f"Panel size must be between 1 and {MAX_PERSONAS}."
+    elif cloud_user and persona_count > user_max:
+        errors["persona_count"] = (
+            f"Free accounts support up to {user_max} personas. Upgrade to Pro for panels up to {MAX_PERSONAS}."
+        )
     if not qids:
         errors["question_ids"] = "Select at least one question."
     else:
@@ -426,11 +593,11 @@ async def ab_evaluate_page(
         )
 
     try:
-        prefs_store.save_prefs(prefs_store.snapshot(keep, persona_count, qids))
-    except OSError:
+        await _db_call(prefs_store.save_prefs, prefs_store.snapshot(keep, persona_count, qids), user_id=user_id)
+    except Exception:
         pass
 
-    active = ACTIVE.current()
+    active = ACTIVE.current(scope_key)
     if active is not None:
         return RedirectResponse(url=f"/runs/{active.evaluation_id}/live?busy=1", status_code=303)
 
@@ -457,13 +624,86 @@ async def ab_evaluate_page(
         )
 
     eid = new_ab_run_id()
+    client = getattr(request.app.state, "llm_client", None)
+    thumb_px = LARGE_THUMB_MAX_PX if kind in ("banner", "design") else THUMB_MAX_PX
+
+    if cloud and cloud_user is not None:
+        if ACTIVE.is_globally_busy(scope_key):
+            return _render_ab_form_error(
+                request, 503,
+                "AdTestPro Cloud is at peak capacity right now. Please retry in a moment.",
+                {}, keep, qids, kind, use_swap,
+            )
+        cost = ab_test_cost(persona_count, use_swap)
+        try:
+            await credits_client.reserve_credits(cloud_user.uid, eid, "ab_test", cost)
+        except CreditReserveError as e:
+            status = 402 if e.code == "insufficient_credits" else (403 if e.code == "email_unverified" else 503)
+            return _render_ab_form_error(
+                request, status, e.message, {}, keep, qids, kind, use_swap, billing_error=e.code
+            )
+
+        if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids), scope_key=scope_key):
+            await credits_client.refund_credits(cloud_user.uid, eid)
+            current = ACTIVE.current(scope_key)
+            target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/ab"
+            return RedirectResponse(url=target, status_code=303)
+
+        uid = cloud_user.uid
+
+        async def _run_cloud_ab() -> None:
+            try:
+                result = await run_ab_pipeline(
+                    brief_data=brief_data,
+                    image_a=content_a, filename_a=image_a.filename or "creative-a", content_type_a=mime_a,
+                    image_b=content_b, filename_b=image_b.filename or "creative-b", content_type_b=mime_b,
+                    question_ids=qids,
+                    label_a=clean_label_a, label_b=clean_label_b,
+                    swap_debias=use_swap,
+                    client=client, persona_count=persona_count, kind=kind,
+                    evaluation_id=eid, progress=ACTIVE.progress_callback(scope_key),
+                )
+                if result.status in REFUNDABLE_STATUSES:
+                    refunded = await credits_client.refund_credits(uid, eid)
+                    ACTIVE.record_failure(
+                        eid,
+                        "A/B test provider failed to complete this run.",
+                        refunded=refunded,
+                        scope_key=scope_key,
+                    )
+                    return
+                thumb_a = _thumbnail_uri(content_a, mime_a, thumb_px)
+                thumb_b = _thumbnail_uri(content_b, mime_b, thumb_px)
+                recorded = await asyncio.to_thread(runs_store.record_ab, result, thumb_a, thumb_b, user_id=uid)
+                if recorded is None:
+                    refunded = await credits_client.refund_credits(uid, eid)
+                    ACTIVE.record_failure(
+                        eid,
+                        "Could not save A/B test report.",
+                        refunded=refunded,
+                        scope_key=scope_key,
+                    )
+                    return
+                await credits_client.settle_credits(uid, eid)
+            except Exception:
+                refunded = await credits_client.refund_credits(uid, eid)
+                ACTIVE.record_failure(
+                    eid,
+                    "A/B evaluation failed unexpectedly. Check inputs and retry.",
+                    refunded=refunded,
+                    scope_key=scope_key,
+                )
+            finally:
+                ACTIVE.finish(eid, scope_key=scope_key)
+
+        task = asyncio.create_task(_run_cloud_ab())
+        task.add_done_callback(consume_task_error)
+        return RedirectResponse(url=f"/runs/{eid}/live", status_code=303)
+
     if not ACTIVE.claim(eid, kind=kind, panel_size=persona_count, questions=len(qids)):
         current = ACTIVE.current()
         target = f"/runs/{current.evaluation_id}/live?busy=1" if current else "/ab"
         return RedirectResponse(url=target, status_code=303)
-
-    client = getattr(request.app.state, "llm_client", None)
-    thumb_px = LARGE_THUMB_MAX_PX if kind in ("banner", "design") else THUMB_MAX_PX
 
     async def _run_tracked() -> tuple[ABTestResult, Optional[str], Optional[str], Optional[str]]:
         try:
@@ -488,7 +728,7 @@ async def ab_evaluate_page(
     try:
         result, thumb_a, thumb_b, recorded = await asyncio.shield(task)
     except Exception:
-        return tpl.TemplateResponse(request, "ab_results.html", {
+        return _render(request, "ab_results.html", {
             "error": "A/B evaluation failed. Check inputs and retry.",
             "result": None, "ready": _readiness(request)[0],
             "nav": "ab", "form_values": keep,
@@ -501,7 +741,7 @@ async def ab_evaluate_page(
             pdf_available=(recorded is not None and engine_available()),
         ),
     }
-    return tpl.TemplateResponse(request, "ab_results.html", ctx)
+    return _render(request, "ab_results.html", ctx)
 
 
 # ---------------------------------------------------------------- settings
@@ -673,8 +913,9 @@ def _handle_key_action(request: Request, tpl, cur: ProviderSettings, action: str
 
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request):
-    return _templates(request).TemplateResponse(
-        request, "settings.html", _settings_ctx(request))
+    if is_cloud_mode():
+        return PlainTextResponse("Not found.", status_code=404)
+    return _render(request, "settings.html", _settings_ctx(request))
 
 
 @router.post("/settings", response_class=HTMLResponse)
@@ -692,6 +933,8 @@ async def save_settings_page(
     edit_value: str = Form(""),
     edit_base_url: str = Form(""),
 ):
+    if is_cloud_mode():
+        return PlainTextResponse("Not found.", status_code=404)
     tpl = _templates(request)
     cur = getattr(request.app.state, "provider_settings", None) or ProviderSettings()
     form = await request.form()
@@ -750,30 +993,31 @@ async def save_settings_page(
 
 @router.get("/runs", response_class=HTMLResponse)
 async def runs_page(request: Request):
+    scope_key, user_id, _ = _scope(request)
     ready, missing = _readiness(request)
     try:
-        rows = runs_store.list_runs()
+        rows = await _db_call(runs_store.list_runs, user_id=user_id)
         db_error = None
     except Exception as e:
         rows, db_error = [], f"Run history unavailable ({type(e).__name__})."
-    return _templates(request).TemplateResponse(request, "runs.html", {
+    return _render(request, "runs.html", {
         "ready": ready, "ready_missing": missing, "nav": "runs",
         "rows": rows, "db_error": db_error, "q_labels": QUESTION_LABELS,
         "status_labels": {k: v[0] for k, v in STATUS_LABELS.items()},
-        "pdf_available": engine_available(), "active": ACTIVE.current(),
+        "pdf_available": engine_available(), "active": ACTIVE.current(scope_key),
     })
 
 
 @router.get("/runs/{evaluation_id}", response_class=HTMLResponse)
 async def run_detail_page(request: Request, evaluation_id: str):
-    tpl = _templates(request)
+    scope_key, user_id, _ = _scope(request)
     ready, missing = _readiness(request)
-    active = ACTIVE.current()
+    active = ACTIVE.current(scope_key)
     if active is not None and active.evaluation_id == evaluation_id:
         return RedirectResponse(url=f"/runs/{evaluation_id}/live", status_code=303)
     base = {"ready": ready, "ready_missing": missing, "nav": "runs"}
     try:
-        row = runs_store.get_run(evaluation_id)
+        row = await _db_call(runs_store.get_run, evaluation_id, user_id=user_id)
         if row.get("run_type") == "ab_test":
             ab_result = ABTestResult.model_validate(row["result"])
             ctx = {
@@ -783,37 +1027,47 @@ async def run_detail_page(request: Request, evaluation_id: str):
                     pdf_available=engine_available(),
                 ),
             }
-            return tpl.TemplateResponse(request, "ab_results.html", ctx)
+            return _render(request, "ab_results.html", ctx)
         result = EvaluationResult.model_validate(row["result"])
     except (RunRecordError, ValidationError):
-        return tpl.TemplateResponse(request, "results.html",
-                                    {**base, "error": "Run not found or stored in an older format.",
-                                     "result": None}, status_code=404)
+        return _render(request, "results.html",
+                       {**base, "error": "Run not found or stored in an older format.",
+                        "result": None}, status_code=404)
     ctx = {**base, "error": None,
            **_results_ctx(result, row["question_ids"], row["thumb_uri"],
                           pdf_available=engine_available())}
-    return tpl.TemplateResponse(request, "results.html", ctx)
+    return _render(request, "results.html", ctx)
 
 
 @router.get("/runs/{evaluation_id}/live", response_class=HTMLResponse)
 async def run_live_page(request: Request, evaluation_id: str):
-    """Live view for the one in-flight run; finished runs go to the report."""
-    tpl = _templates(request)
+    """Live view for the user's in-flight run; finished runs go to the report."""
+    scope_key, user_id, _ = _scope(request)
     ready, missing = _readiness(request)
     is_ab = evaluation_id.startswith("ab-")
     nav_tab = "ab" if is_ab else "evaluate"
-    active = ACTIVE.current()
+    active = ACTIVE.current(scope_key)
     if active is not None and active.evaluation_id == evaluation_id:
-        return tpl.TemplateResponse(request, "live.html", {
+        return _render(request, "live.html", {
             "ready": ready, "ready_missing": missing, "nav": nav_tab, "is_ab": is_ab,
             "evaluation_id": evaluation_id, "status": active.status(),
             "busy": request.query_params.get("busy") == "1",
             "kind_label": KIND_LABELS.get(active.kind, "Image ad"),
         })
+    failed = ACTIVE.get_failure(evaluation_id, scope_key=scope_key)
+    if failed is not None:
+        msg = failed["error"]
+        if failed.get("refunded"):
+            msg += " Your credits were automatically refunded."
+        return _render(request, "ab_results.html" if is_ab else "results.html", {
+            "error_title": "Evaluation failed",
+            "error": msg,
+            "result": None, "ready": ready, "nav": nav_tab,
+        }, status_code=502)
     try:
-        runs_store.get_run(evaluation_id)
+        await _db_call(runs_store.get_run, evaluation_id, user_id=user_id)
     except RunRecordError:
-        return tpl.TemplateResponse(request, "ab_results.html" if is_ab else "results.html", {
+        return _render(request, "ab_results.html" if is_ab else "results.html", {
             "error_title": "Run unavailable",
             "error": (
                 "This run was interrupted, expired, or was never stored. "
@@ -825,13 +1079,25 @@ async def run_live_page(request: Request, evaluation_id: str):
 
 
 @router.get("/runs/{evaluation_id}/status")
-async def run_status(evaluation_id: str):
-    """JSON the live page polls. Reads the registry first, then the run store."""
-    active = ACTIVE.current()
+async def run_status(request: Request, evaluation_id: str):
+    """JSON the live page polls. Reads the registry first, then failures, then the run store."""
+    scope_key, user_id, _ = _scope(request)
+    active = ACTIVE.current(scope_key)
     if active is not None and active.evaluation_id == evaluation_id:
         return active.status()
+    failed = ACTIVE.get_failure(evaluation_id, scope_key=scope_key)
+    if failed is not None:
+        return {
+            "state": "failed",
+            "evaluation_id": evaluation_id,
+            "stage_label": "Run failed",
+            "error": failed["error"],
+            "refunded": bool(failed.get("refunded", False)),
+            "percent": 0,
+            "redirect_url": "",
+        }
     try:
-        runs_store.get_run(evaluation_id)
+        await _db_call(runs_store.get_run, evaluation_id, user_id=user_id)
     except RunRecordError:
         return {"state": "unknown", "evaluation_id": evaluation_id,
                 "stage_label": "Interrupted or expired", "percent": 0,
@@ -844,12 +1110,14 @@ async def run_status(evaluation_id: str):
 @router.get("/runs/{evaluation_id}/report.pdf")
 async def run_report_pdf(request: Request, evaluation_id: str):
     """Downloadable PDF of a stored run, rendered from the same view as the page."""
+    _, user_id, cloud_user = _scope(request)
     tpl = _templates(request)
     if not engine_available():
         return Response("PDF export is unavailable: WeasyPrint is not installed.",
                         status_code=503, media_type="text/plain")
+    show_watermark = (not cloud_user.is_pro) if cloud_user is not None else watermark_enabled()
     try:
-        row = runs_store.get_run(evaluation_id)
+        row = await _db_call(runs_store.get_run, evaluation_id, user_id=user_id)
         if row.get("run_type") == "ab_test":
             ab_result = ABTestResult.model_validate(row["result"])
             ctx = _ab_results_ctx(
@@ -859,9 +1127,9 @@ async def run_report_pdf(request: Request, evaluation_id: str):
             ctx["for_pdf"] = True
             ctx["app_css"] = _app_css()
             ctx["logo_uri"] = _asset_data_uri("logo.svg")
-            ctx["watermark_uri"] = watermark_data_uri() if watermark_enabled() else ""
+            ctx["watermark_uri"] = watermark_data_uri() if show_watermark else ""
             html = tpl.env.get_template("ab_report_pdf.html").render(**ctx)
-            pdf = render_pdf(html)
+            pdf = await _render_pdf_async(html)
             return Response(
                 content=pdf, media_type="application/pdf",
                 headers={"Content-Disposition": f'inline; filename="adtestpro-{evaluation_id}.pdf"'})
@@ -872,9 +1140,9 @@ async def run_report_pdf(request: Request, evaluation_id: str):
     ctx["for_pdf"] = True
     ctx["app_css"] = _app_css()
     ctx["logo_uri"] = _asset_data_uri("logo.svg")
-    ctx["watermark_uri"] = watermark_data_uri() if watermark_enabled() else ""
+    ctx["watermark_uri"] = watermark_data_uri() if show_watermark else ""
     html = tpl.env.get_template("report_pdf.html").render(**ctx)
-    pdf = render_pdf(html)  # no base URL: assets are inlined, Host cannot steer fetches
+    pdf = await _render_pdf_async(html)  # no base URL: assets are inlined, Host cannot steer fetches
     return Response(
         content=pdf, media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="adtestpro-{evaluation_id}.pdf"'})
