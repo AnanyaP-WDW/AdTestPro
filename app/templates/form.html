@@ -270,8 +270,8 @@
     </p>
 </form>
 
-<div class="card pending pending--studio" id="pending" role="status">
-    <p class="pending__title">Running your evaluation…</p>
+<div class="card pending pending--studio" id="pending">
+    <p class="pending__title" role="status" aria-live="polite">Running your evaluation…</p>
     <p class="pending__elapsed tnum" id="pending-elapsed"></p>
     {% set loader_mode = 'pending' %}
     {% set loader_is_ab = false %}

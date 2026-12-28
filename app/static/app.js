@@ -965,12 +965,14 @@
         if (data.refunded) msg += " Your credits were automatically refunded.";
         liveFailedMsg.textContent = msg + " ";
         liveFailed.hidden = false;
+        liveCard.classList.add("is-stopped");
         if (liveStage) liveStage.textContent = "Run failed";
         return true;
       }
       if (data.state !== "running") {
         if (liveLost) liveLost.hidden = false;
-        liveCard.classList.remove("is-visible");
+        liveCard.classList.add("is-stopped");
+        if (liveStage) liveStage.textContent = "Run interrupted";
         return true;
       }
       if (data.stage_label && data.stage_label !== lastStageLabel) {
@@ -990,7 +992,11 @@
       fetch(statusUrl, { cache: "no-store", headers: { Accept: "application/json" } })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
-          if (data && !renderLive(data)) window.setTimeout(pollLive, 1500);
+          if (!data) {
+            window.setTimeout(pollLive, 3000);
+            return;
+          }
+          if (!renderLive(data)) window.setTimeout(pollLive, 1500);
         })
         .catch(function () { window.setTimeout(pollLive, 3000); });
     }

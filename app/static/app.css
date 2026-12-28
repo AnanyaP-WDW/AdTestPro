@@ -1275,3 +1275,9 @@ body.has-probe-open { overflow: hidden; }
     animation: none;
   }
 }
+
+.pending.is-stopped .panel-screen__dot,
+.pending.is-stopped .seat--active {
+  animation: none;
+  opacity: 0.45;
+}

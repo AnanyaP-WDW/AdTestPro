@@ -172,6 +172,8 @@
 
 <!-- Models -->
 <form method="post" action="/settings">
+    {# First submit button in tree order ensures pressing Enter in #model/#timeout_s saves the form instead of triggering a card's Set as primary button. #}
+    <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save settings</button>
     <section class="card" aria-labelledby="h-models" style="margin-top:16px;">
         <div class="card__body">
             <div class="form-section__head">

@@ -427,6 +427,9 @@ def test_scoring_pool_cards_render_primary_badge_and_set_as_primary_buttons():
     assert "Primary model (default)" in html
     assert "Set as primary" in html
     assert "onclick=" not in html
+    # Implicit Enter-key submit button must precede any card's Set as primary button.
+    models_form = html.split("<!-- Models -->", 1)[1]
+    assert models_form.index('value="save"') < models_form.index('name="set_primary_model"')
 
 
 def test_set_as_primary_saves_immediately_and_preserves_pool_and_fields(monkeypatch):
