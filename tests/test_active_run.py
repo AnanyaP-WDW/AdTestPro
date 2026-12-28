@@ -180,3 +180,44 @@ def test_failed_run_releases_the_slot(monkeypatch):
                              files=_files())
     assert r.status_code == 502
     assert ACTIVE.current() is None
+
+
+def test_live_page_renders_interactive_panel_seats_stages_and_deck():
+    eid = _claim("eval-studio", kind="image", panel_size=8)
+    run = ACTIVE.current()
+    run.stage = "EXTRACTION_READY"
+    run.personas_done, run.personas_total = 3, 8
+
+    c = TestClient(app)
+    status = c.get(f"/runs/{eid}/status").json()
+    assert status["is_ab"] is False
+    assert status["kind"] == "image"
+
+    html = c.get(f"/runs/{eid}/live").text
+    assert 'data-panel-room' in html
+    assert html.count('class="seat seat--done"') == 3
+    assert html.count('class="seat seat--active"') == 1
+    assert 'data-seat="8"' in html
+    assert 'data-stage-step="score"' in html
+    assert "Predict the panel" in html
+    assert "Inside the method" in html
+    assert 'data-predict-dim="attention"' in html
+    assert "onclick=" not in html
+
+
+def test_ab_live_page_renders_ab_stage_stepper_and_winner_prediction():
+    eid = _claim("ab-studio", kind="image", panel_size=6)
+    run = ACTIVE.current()
+    run.stage = "COMPARING_PAIRWISE"
+    run.personas_done, run.personas_total = 2, 6
+
+    c = TestClient(app)
+    status = c.get(f"/runs/{eid}/status").json()
+    assert status["is_ab"] is True
+
+    html = c.get(f"/runs/{eid}/live").text
+    assert "Variant A" in html and "Variant B" in html
+    assert 'data-stage-step="pairwise"' in html
+    assert 'data-predict-winner="A"' in html
+    assert 'data-predict-winner="B"' in html
+    assert "onclick=" not in html

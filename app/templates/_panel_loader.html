@@ -1,0 +1,122 @@
+{# Interactive Synthetic-Audience Loader ("Focus-Group Studio").
+   Shared by live.html (driven by real /runs/{id}/status polling) and
+   form.html / ab_form.html (#pending during synchronous OSS submits).
+   Zero fabricated scores or quotes; every seat reflects real server progress. #}
+{% set seat_count = (loader_panel_size or 12)|int %}
+{% if seat_count < 1 %}{% set seat_count = 12 %}{% endif %}
+{% if seat_count > 25 %}{% set seat_count = 25 %}{% endif %}
+{% set done_count = (loader_personas_done or 0)|int %}
+
+<div class="panel-room" data-panel-room data-is-ab="{{ '1' if loader_is_ab else '0' }}" data-eval-id="{{ loader_eval_id or '' }}">
+    <div class="panel-screen" aria-hidden="true">
+        <span class="panel-screen__dot"></span>
+        {% if loader_is_ab %}
+        <span class="panel-screen__label">Variant A <span class="panel-screen__vs">vs</span> Variant B</span>
+        {% else %}
+        <span class="panel-screen__label">Creative under review</span>
+        {% endif %}
+        <span class="panel-screen__tag">Synthetic focus group</span>
+    </div>
+
+    <div class="panel-seats" data-panel-seats aria-label="Synthetic panel participants">
+        {% for i in range(1, seat_count + 1) %}
+        {% set seat_state = 'done' if i <= done_count else ('active' if i == done_count + 1 and loader_mode == 'live' else 'waiting') %}
+        <span class="seat seat--{{ seat_state }}" data-seat="{{ i }}" title="Persona P{{ i }}">
+            <span class="seat__id">P{{ i }}</span>
+        </span>
+        {% endfor %}
+    </div>
+
+    <div class="panel-legend" aria-hidden="true">
+        <span><i class="legend-dot legend-dot--done"></i>Answered</span>
+        <span><i class="legend-dot legend-dot--active"></i>Evaluating</span>
+        <span><i class="legend-dot legend-dot--waiting"></i>Queued</span>
+    </div>
+
+    {% if loader_mode == 'live' %}
+    {% if loader_is_ab %}
+    {% set stages = [
+        ('panel', 'Panel'),
+        ('extract', 'Extract A&B'),
+        ('score_a', 'Score A'),
+        ('score_b', 'Score B'),
+        ('pairwise', 'Pairwise swap'),
+        ('stats', 'Exact stats'),
+        ('audit', 'Audit')
+    ] %}
+    {% else %}
+    {% set stages = [
+        ('panel', 'Panel'),
+        ('extract', 'Extract'),
+        ('score', 'Score'),
+        ('synthesize', 'Synthesize'),
+        ('audit', 'Audit')
+    ] %}
+    {% endif %}
+    <ol class="stage-rail" data-stage-rail aria-label="Pipeline stages">
+        {% for sid, slabel in stages %}
+        <li class="stage-pill" data-stage-step="{{ sid }}">{{ slabel }}</li>
+        {% endfor %}
+    </ol>
+    {% endif %}
+</div>
+
+<div class="loader-deck" data-loader-deck data-is-ab="{{ '1' if loader_is_ab else '0' }}" data-eval-id="{{ loader_eval_id or '' }}">
+    <div class="loader-deck__head">
+        <span class="small muted">While the panel evaluates</span>
+        <div class="loader-tabs" role="tablist" aria-label="While you wait">
+            <button type="button" class="loader-tab" role="tab" aria-selected="true" data-deck-tab="predict">Predict the panel</button>
+            <button type="button" class="loader-tab" role="tab" aria-selected="false" data-deck-tab="method">Inside the method</button>
+        </div>
+    </div>
+
+    <div class="loader-pane" data-deck-pane="predict" role="tabpanel">
+        <p class="loader-pane__prompt">
+            {% if loader_is_ab %}
+            Test your intuition before the panel reports back — which variant wins head-to-head?
+            {% else %}
+            Test your intuition before the panel reports back — guess the strongest dimension and overall score.
+            {% endif %}
+        </p>
+
+        {% if loader_is_ab %}
+        <div class="predict-choices" data-predict-choices role="group" aria-label="Predict A/B winner">
+            <button type="button" class="predict-chip" data-predict-winner="A" aria-pressed="false">Variant A wins</button>
+            <button type="button" class="predict-chip" data-predict-winner="B" aria-pressed="false">Variant B wins</button>
+            <button type="button" class="predict-chip" data-predict-winner="tie" aria-pressed="false">Split / Inconclusive</button>
+        </div>
+        {% else %}
+        <div class="predict-choices" data-predict-choices role="group" aria-label="Predict top-scoring dimension">
+            <button type="button" class="predict-chip" data-predict-dim="attention" aria-pressed="false">Attention</button>
+            <button type="button" class="predict-chip" data-predict-dim="clarity" aria-pressed="false">Clarity</button>
+            <button type="button" class="predict-chip" data-predict-dim="relevance" aria-pressed="false">Relevance</button>
+            <button type="button" class="predict-chip" data-predict-dim="credibility" aria-pressed="false">Credibility</button>
+            <button type="button" class="predict-chip" data-predict-dim="action_intent" aria-pressed="false">Action intent</button>
+        </div>
+        <div class="predict-slider-row">
+            <label class="small muted" for="predict-mean-{{ loader_mode }}">Guessed panel mean:</label>
+            <input type="range" id="predict-mean-{{ loader_mode }}" class="predict-slider" data-predict-mean
+                   min="1.0" max="5.0" step="0.1" value="3.5">
+            <strong class="tnum predict-mean-val" data-predict-mean-out>3.5 / 5</strong>
+        </div>
+        {% endif %}
+
+        <div class="predict-foot">
+            <button type="button" class="btn btn--ghost btn--sm" data-predict-save>Lock in prediction</button>
+            <span class="small muted" data-predict-status aria-live="polite">Saved locally in this tab — compared when the report opens.</span>
+        </div>
+    </div>
+
+    <div class="loader-pane" data-deck-pane="method" role="tabpanel" hidden>
+        <div class="method-card" data-method-card>
+            <p class="method-card__eyebrow small muted" data-method-index>1 of 8</p>
+            <p class="method-card__title" data-method-title>Coverage panels, not "average users"</p>
+            <p class="method-card__body" data-method-body>AdTestPro builds distinct buyer personas across your interests, pain points, and skepticism levels so real objections surface instead of flattening into one polite average.</p>
+        </div>
+        <div class="method-nav">
+            <button type="button" class="btn btn--ghost btn--xs" data-method-prev aria-label="Previous methodology note">← Prev</button>
+            <div class="method-dots" data-method-dots aria-hidden="true"></div>
+            <button type="button" class="btn btn--ghost btn--xs" data-method-next aria-label="Next methodology note">Next →</button>
+        </div>
+    </div>
+</div>

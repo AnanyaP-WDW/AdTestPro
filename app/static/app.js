@@ -365,6 +365,24 @@
     if (submitBtn) submitBtn.disabled = true;
     form.hidden = true;
     if (pending) {
+      /* Sync synthetic panel seat count to the submitted panel_count */
+      var panelInput = document.getElementById("persona_count");
+      var nSeats = panelInput ? Math.max(1, Math.min(25, parseInt(panelInput.value, 10) || 12)) : 12;
+      var seatHost = pending.querySelector("[data-panel-seats]");
+      if (seatHost) {
+        seatHost.innerHTML = "";
+        for (var si = 1; si <= nSeats; si++) {
+          var s = document.createElement("span");
+          s.className = "seat " + (si === 1 ? "seat--active" : "seat--waiting");
+          s.setAttribute("data-seat", String(si));
+          s.title = "Persona P" + si;
+          var sid = document.createElement("span");
+          sid.className = "seat__id";
+          sid.textContent = "P" + si;
+          s.appendChild(sid);
+          seatHost.appendChild(s);
+        }
+      }
       pending.classList.add("is-visible");
       var h = pending.querySelector(".pending__title");
       if (h) {
@@ -686,6 +704,348 @@
       document.addEventListener("keydown", function (e) {
         if (e.key === "Escape" && !probeDrawer.hidden) closeProbe();
       });
+    }
+  }
+
+  /* ------------------------------------ settings: live primary model badge sync */
+  var primaryInput = document.getElementById("model");
+  var poolCards = document.querySelectorAll("[data-pool-model]");
+  if (primaryInput && poolCards.length) {
+    var defaultModel = primaryInput.getAttribute("placeholder") || "";
+    function syncPrimaryCards() {
+      var explicit = (primaryInput.value || "").trim();
+      var effective = explicit || defaultModel;
+      poolCards.forEach(function (card) {
+        var mid = card.getAttribute("data-pool-model") || "";
+        var isPrimary = !!effective && mid === effective;
+        card.classList.toggle("pool-card--primary", isPrimary);
+        var badge = card.querySelector("[data-primary-badge]");
+        var btn = card.querySelector("[data-set-primary]");
+        if (badge) {
+          badge.hidden = !isPrimary;
+          badge.textContent = isPrimary && !explicit ? "Primary model (default)" : "Primary model";
+        }
+        if (btn) btn.hidden = isPrimary;
+      });
+    }
+    primaryInput.addEventListener("input", syncPrimaryCards);
+  }
+
+  /* -------------------------------- interactive synthetic-audience loader */
+  var METHOD_NOTES = [
+    {
+      title: "Coverage panels, not \"average users\"",
+      body: "AdTestPro builds distinct buyer personas across your interests, pain points, and skepticism levels so real objections surface instead of flattening into one polite average."
+    },
+    {
+      title: "Grounded evidence IDs (o1, o2…)",
+      body: "Before any persona scores your ad, the visual creative is extracted into observable facts with IDs. Every score and theme must cite only visible evidence."
+    },
+    {
+      title: "Why disagreement widens ranges",
+      body: "Polarizing creatives often look mediocre under plain averages. When your panel splits, AdTestPro flags high disagreement and preserves minority objections."
+    },
+    {
+      title: "Position-swap debiasing (Zheng et al.)",
+      body: "In A/B tests, every persona evaluates both (A,B) and (B,A) blinded as Option 1 and Option 2. Order flips become ties and report position consistency."
+    },
+    {
+      title: "Multi-vendor scoring pools",
+      body: "Rotating personas across OpenAI, Anthropic, Zhipu, and DeepSeek models cancels single-vendor family bias inside paired comparisons."
+    },
+    {
+      title: "Frozen Python math, zero LLM arithmetic",
+      body: "Every mean, standard deviation, Sign test, Wilcoxon p-value, and Holm-Bonferroni correction is computed deterministically in Python — synthesis cannot move a number."
+    },
+    {
+      title: "Non-sycophantic Persona Probes",
+      body: "Once your report loads, open any persona card to ask follow-up questions. Replies stay anchored to their frozen scores, objections, and proof needs."
+    },
+    {
+      title: "Experimental creative-screening signal",
+      body: "Use synthetic panels to catch unclear claims, weak hooks, and missing proof in minutes before spending media budget or running human research."
+    }
+  ];
+
+  var STAGE_STEP_FLASH = {
+    RECEIVED: 0, VALIDATED: 0,
+    PERSONAS_READY: 1,
+    EXTRACTION_READY: 2, RESPONSES_READY: 2,
+    AGGREGATED: 3,
+    REVIEWED: 4, COMPLETE: 4
+  };
+  var STAGE_STEP_AB = {
+    RECEIVED: 0, VALIDATED: 0,
+    PERSONAS_READY: 1, EXTRACTING_CREATIVES: 1,
+    EXTRACTIONS_READY: 2, SCORING_A: 2,
+    SCORING_B: 3,
+    POINTWISE_READY: 4, COMPARING_PAIRWISE: 4, PAIRWISE_READY: 4,
+    STATS_COMPUTED: 5,
+    SYNTHESIZING: 6, REVIEWED: 6, COMPLETE: 6
+  };
+  var POST_SCORING_STAGES = {
+    RESPONSES_READY: true, AGGREGATED: true, PAIRWISE_READY: true,
+    STATS_COMPUTED: true, SYNTHESIZING: true, REVIEWED: true, COMPLETE: true
+  };
+
+  function updatePanelRoom(root, stage, done, total) {
+    if (!root) return;
+    var isAb = root.getAttribute("data-is-ab") === "1";
+    var stepMap = isAb ? STAGE_STEP_AB : STAGE_STEP_FLASH;
+    var activeStep = typeof stepMap[stage] === "number" ? stepMap[stage] : 0;
+
+    var pills = root.querySelectorAll("[data-stage-step]");
+    pills.forEach(function (pill, idx) {
+      pill.classList.toggle("is-done", idx < activeStep);
+      pill.classList.toggle("is-active", idx === activeStep);
+    });
+
+    var seats = root.querySelectorAll("[data-seat]");
+    var finishedScoring = !!POST_SCORING_STAGES[stage];
+    var doneCount = finishedScoring ? seats.length : Math.max(0, Number(done) || 0);
+    seats.forEach(function (seat, idx) {
+      var num = idx + 1;
+      seat.classList.remove("seat--done", "seat--active", "seat--waiting");
+      if (num <= doneCount) {
+        seat.classList.add("seat--done");
+      } else if (!finishedScoring && (num === doneCount + 1 || (doneCount === 0 && total > 0 && num === 1))) {
+        seat.classList.add("seat--active");
+      } else {
+        seat.classList.add("seat--waiting");
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-loader-deck]").forEach(function (deck) {
+    var tabs = deck.querySelectorAll("[data-deck-tab]");
+    var panes = deck.querySelectorAll("[data-deck-pane]");
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        var target = tab.getAttribute("data-deck-tab");
+        tabs.forEach(function (t) {
+          t.setAttribute("aria-selected", t === tab ? "true" : "false");
+        });
+        panes.forEach(function (p) {
+          p.hidden = p.getAttribute("data-deck-pane") !== target;
+        });
+      });
+    });
+
+    /* Predict the panel */
+    var isAbDeck = deck.getAttribute("data-is-ab") === "1";
+    var evalId = (deck.getAttribute("data-eval-id") || "").trim();
+    var storageKey = evalId ? ("adtestpro.pred." + evalId) : "adtestpro.pred.latest";
+    var choiceBtns = deck.querySelectorAll(".predict-chip");
+    var slider = deck.querySelector("[data-predict-mean]");
+    var sliderOut = deck.querySelector("[data-predict-mean-out]");
+    var saveBtn = deck.querySelector("[data-predict-save]");
+    var statusEl = deck.querySelector("[data-predict-status]");
+    var selectedChoice = "";
+
+    function applyChoice(val) {
+      selectedChoice = val || "";
+      choiceBtns.forEach(function (b) {
+        var v = b.getAttribute("data-predict-winner") || b.getAttribute("data-predict-dim") || "";
+        b.setAttribute("aria-pressed", v === selectedChoice ? "true" : "false");
+      });
+    }
+
+    choiceBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var val = btn.getAttribute("data-predict-winner") || btn.getAttribute("data-predict-dim") || "";
+        applyChoice(val);
+      });
+    });
+
+    if (slider && sliderOut) {
+      slider.addEventListener("input", function () {
+        sliderOut.textContent = Number(slider.value).toFixed(1) + " / 5";
+      });
+    }
+
+    /* Restore existing prediction for this evaluation_id if present */
+    if (evalId) {
+      try {
+        var rawSaved = sessionStorage.getItem(storageKey);
+        if (rawSaved) {
+          var parsed = JSON.parse(rawSaved);
+          if (parsed.choice) applyChoice(parsed.choice);
+          if (slider && sliderOut && typeof parsed.mean === "number") {
+            slider.value = String(parsed.mean);
+            sliderOut.textContent = parsed.mean.toFixed(1) + " / 5";
+          }
+          if (statusEl) statusEl.textContent = "Prediction locked — we'll compare it when the report loads.";
+        }
+      } catch (e) {}
+    }
+
+    if (saveBtn) {
+      saveBtn.addEventListener("click", function () {
+        var payload = {
+          isAb: isAbDeck,
+          choice: selectedChoice,
+          mean: slider ? Number(slider.value) : null,
+          savedAt: Date.now()
+        };
+        if (isAbDeck && !payload.choice) {
+          if (statusEl) statusEl.textContent = "Pick Variant A, Variant B, or Split first.";
+          return;
+        }
+        try {
+          sessionStorage.setItem(storageKey, JSON.stringify(payload));
+          if (evalId) sessionStorage.setItem("adtestpro.pred.latest", JSON.stringify(payload));
+        } catch (e) {}
+        if (statusEl) statusEl.textContent = "Prediction locked — we'll compare it when the report loads.";
+      });
+    }
+
+    /* Inside the method carousel */
+    var idxEl = deck.querySelector("[data-method-index]");
+    var titleEl = deck.querySelector("[data-method-title]");
+    var bodyEl = deck.querySelector("[data-method-body]");
+    var dotsEl = deck.querySelector("[data-method-dots]");
+    var prevBtn = deck.querySelector("[data-method-prev]");
+    var nextBtn = deck.querySelector("[data-method-next]");
+    var methodIdx = 0;
+
+    function renderMethod(i) {
+      methodIdx = (i + METHOD_NOTES.length) % METHOD_NOTES.length;
+      var note = METHOD_NOTES[methodIdx];
+      if (idxEl) idxEl.textContent = (methodIdx + 1) + " of " + METHOD_NOTES.length;
+      if (titleEl) titleEl.textContent = note.title;
+      if (bodyEl) bodyEl.textContent = note.body;
+      if (dotsEl) {
+        dotsEl.innerHTML = "";
+        for (var d = 0; d < METHOD_NOTES.length; d++) {
+          var dot = document.createElement("span");
+          dot.className = "method-dot" + (d === methodIdx ? " is-current" : "");
+          dotsEl.appendChild(dot);
+        }
+      }
+    }
+
+    if (prevBtn) prevBtn.addEventListener("click", function () { renderMethod(methodIdx - 1); });
+    if (nextBtn) nextBtn.addEventListener("click", function () { renderMethod(methodIdx + 1); });
+    deck.addEventListener("keydown", function (e) {
+      var methodPane = deck.querySelector('[data-deck-pane="method"]');
+      if (!methodPane || methodPane.hidden) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); renderMethod(methodIdx - 1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); renderMethod(methodIdx + 1); }
+    });
+    renderMethod(0);
+  });
+
+  /* Live run status poller (replaces inline script in live.html) */
+  var liveCard = document.getElementById("live");
+  if (liveCard && liveCard.getAttribute("data-status-url")) {
+    var statusUrl = liveCard.getAttribute("data-status-url");
+    var liveStage = document.getElementById("live-stage");
+    var liveBar = document.getElementById("live-bar");
+    var liveElapsed = document.getElementById("live-elapsed");
+    var livePanel = document.getElementById("live-panel");
+    var liveLost = document.getElementById("live-lost");
+    var liveFailed = document.getElementById("live-failed");
+    var liveFailedMsg = document.getElementById("live-failed-msg");
+    var lastStageLabel = "";
+
+    updatePanelRoom(
+      liveCard,
+      liveCard.getAttribute("data-initial-stage") || "RECEIVED",
+      parseInt(liveCard.getAttribute("data-personas-done") || "0", 10),
+      parseInt(liveCard.getAttribute("data-personas-total") || "0", 10)
+    );
+
+    function renderLive(data) {
+      if (data.state === "done" && data.redirect_url) {
+        window.location.replace(data.redirect_url);
+        return true;
+      }
+      if (data.state === "failed" && liveFailed && liveFailedMsg) {
+        var msg = data.error || "Evaluation failed.";
+        if (data.refunded) msg += " Your credits were automatically refunded.";
+        liveFailedMsg.textContent = msg + " ";
+        liveFailed.hidden = false;
+        if (liveStage) liveStage.textContent = "Run failed";
+        return true;
+      }
+      if (data.state !== "running") {
+        if (liveLost) liveLost.hidden = false;
+        liveCard.classList.remove("is-visible");
+        return true;
+      }
+      if (data.stage_label && data.stage_label !== lastStageLabel) {
+        lastStageLabel = data.stage_label;
+        if (liveStage) liveStage.textContent = data.stage_label + "…";
+      }
+      if (liveBar && typeof data.percent === "number") liveBar.value = data.percent;
+      if (liveElapsed) liveElapsed.textContent = data.elapsed_s + "s elapsed";
+      if (livePanel && data.personas_total) {
+        livePanel.textContent = data.personas_done + " of " + data.personas_total + " personas answered.";
+      }
+      updatePanelRoom(liveCard, data.stage || "RECEIVED", data.personas_done || 0, data.personas_total || 0);
+      return false;
+    }
+
+    function pollLive() {
+      fetch(statusUrl, { cache: "no-store", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (data && !renderLive(data)) window.setTimeout(pollLive, 1500);
+        })
+        .catch(function () { window.setTimeout(pollLive, 3000); });
+    }
+    pollLive();
+  }
+
+  /* Report prediction recap (only shown if user locked a pre-run prediction) */
+  var recap = document.getElementById("prediction-recap");
+  if (recap) {
+    var rEvalId = recap.getAttribute("data-eval-id") || "";
+    var rIsAb = recap.getAttribute("data-is-ab") === "1";
+    var pred = null;
+    try {
+      var exact = rEvalId ? sessionStorage.getItem("adtestpro.pred." + rEvalId) : null;
+      if (exact) {
+        pred = JSON.parse(exact);
+      } else {
+        var latest = sessionStorage.getItem("adtestpro.pred.latest");
+        if (latest) {
+          var cand = JSON.parse(latest);
+          if (cand && cand.isAb === rIsAb && Date.now() - (cand.savedAt || 0) < 10 * 60 * 1000) {
+            pred = cand;
+            if (rEvalId) sessionStorage.setItem("adtestpro.pred." + rEvalId, latest);
+            sessionStorage.removeItem("adtestpro.pred.latest");
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (pred) {
+      var text = "";
+      if (rIsAb && pred.choice) {
+        var actualW = recap.getAttribute("data-actual-winner") || "tie";
+        var lblA = recap.getAttribute("data-label-a") || "Variant A";
+        var lblB = recap.getAttribute("data-label-b") || "Variant B";
+        var nameOf = function (w) { return w === "A" ? lblA : w === "B" ? lblB : "Split / Tie"; };
+        var matched = pred.choice === actualW;
+        text = "Your pre-run prediction: " + nameOf(pred.choice) +
+          " · Panel result: " + nameOf(actualW) +
+          (matched ? " (spot on!)" : " (panel disagreed — inspect the rationale below)");
+      } else if (!rIsAb && (typeof pred.mean === "number" || pred.choice)) {
+        var actualMean = recap.getAttribute("data-actual-mean") || "";
+        var topDim = (recap.getAttribute("data-top-dim") || "").replace(/_/g, " ");
+        var bits = [];
+        if (typeof pred.mean === "number") bits.push("guessed mean " + pred.mean.toFixed(1) + "/5");
+        if (pred.choice) bits.push("guessed top dimension " + pred.choice.replace(/_/g, " "));
+        var actualBits = [];
+        if (actualMean) actualBits.push("panel mean " + actualMean + "/5");
+        if (topDim) actualBits.push("top dimension " + topDim);
+        text = "Your pre-run prediction (" + bits.join(", ") + ") vs. actual (" + actualBits.join(", ") + ").";
+      }
+      if (text) {
+        recap.textContent = text;
+        recap.hidden = false;
+      }
     }
   }
 
