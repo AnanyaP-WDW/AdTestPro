@@ -807,3 +807,87 @@ body.has-probe-open { overflow: hidden; }
   .shell-header__bar, main, .page-header, .shell-footer { padding-left: 14px; padding-right: 14px; }
   .ctx-kv { grid-template-columns: 110px 1fr; }
 }
+
+/* ------------------------------------------------------------ cloud chrome */
+.cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+.cloud-pill__count { color: var(--accent); font-weight: 700; }
+
+.cloud-verify-bar {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-bottom: 1px solid var(--warn-border);
+  font-size: 13px;
+}
+.cloud-verify-bar__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cloud-verify-bar__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-shortage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-border);
+  font-size: 13px;
+}
+.cloud-shortage[hidden] { display: none; }
+
+.cloud-toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 9999;
+  max-width: 380px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-size: 13px;
+}
+.cloud-toast--ok { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-ink); }
+.cloud-toast--err { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-ink); }
+.cloud-toast__close {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+}

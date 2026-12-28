@@ -18,4 +18,7 @@ docs
 # Runtime only needs assets/logo.svg; keep README screenshots and banners out of the image.
 assets/*
 !assets/logo.svg
+cloud/gateway/node_modules
+cloud/gateway/dist
+cloud/.env
 .DS_Store

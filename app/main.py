@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import logging
@@ -36,6 +37,10 @@ app = FastAPI(
 
 @app.get("/docs", include_in_schema=False)
 def swagger_docs():
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode():
+        return PlainTextResponse("Not found.", status_code=404)
     return get_swagger_ui_html(
         openapi_url=app.openapi_url or "/openapi.json",
         title=f"{app.title} — API docs",
@@ -80,12 +85,19 @@ app.include_router(pages_router)
 app.state.templates = templates
 
 # Runtime provider settings (Settings UI) override env; empty file = env as-is.
+# In cloud mode (ADTESTPRO_CLOUD_MODE=1), the server environment owns provider
+# credentials and settings.local.json is never loaded (prevents popping OPENAI_API_KEY).
+from app.cloud.context import is_cloud_mode as _is_cloud_mode  # noqa: E402
+from app.core.settings import ProviderSettings as _ProviderSettings  # noqa: E402
 from app.core.settings import apply_settings as _apply_settings  # noqa: E402
 from app.core.settings import load_settings as _load_settings  # noqa: E402
 from app.core.settings import resolve_base_url as _resolve_base_url  # noqa: E402
 
-app.state.provider_settings = _load_settings()
-_apply_settings(app.state.provider_settings)
+if _is_cloud_mode():
+    app.state.provider_settings = _ProviderSettings()
+else:
+    app.state.provider_settings = _load_settings()
+    _apply_settings(app.state.provider_settings)
 
 
 @app.get("/health")
@@ -96,7 +108,11 @@ def health_check():
 @app.get("/ready")
 def readiness_check():
     # Fails with a clear error when required config is absent; /health stays offline-safe.
-    # Readiness is store-driven: the env key is not consulted (see settings.py).
+    if _is_cloud_mode():
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            return {"ready": False, "missing": ["api_key"]}
+        return {"ready": True}
+    # Readiness is store-driven in OSS mode: the env key is not consulted (see settings.py).
     settings = app.state.provider_settings
     if not settings.is_configured:
         return {"ready": False, "missing": ["api_key"]}

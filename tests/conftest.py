@@ -23,6 +23,7 @@ def _isolate_local_state(tmp_path, monkeypatch):
     # A token or watermark flag exported in the developer shell must not affect offline tests.
     monkeypatch.delenv("ADTESTPRO_AUTH_TOKEN", raising=False)
     monkeypatch.delenv("ADTESTPRO_HIDE_WATERMARK", raising=False)
+    monkeypatch.delenv("ADTESTPRO_CLOUD_MODE", raising=False)
     # No run may leak its "active" slot into the next test.
     active_mod.ACTIVE.reset()
     monkeypatch.setattr(runs_mod, "default_path", lambda: tmp_path / "test.db")

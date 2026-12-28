@@ -68,7 +68,8 @@ def watermark_data_uri(text: str = WATERMARK_TEXT) -> str:
 
 
 def render_pdf(html: str, base_url: Optional[str] = None) -> bytes:
-    """Render a self-contained HTML string to PDF bytes."""
-    from weasyprint import HTML
+    """Render a self-contained HTML string to PDF bytes (strictly data:-URI offline)."""
+    from weasyprint import HTML, URLFetcher
 
-    return HTML(string=html, base_url=base_url or "").write_pdf()
+    offline_fetcher = URLFetcher(allowed_protocols=("data",), allow_redirects=False)
+    return HTML(string=html, base_url=base_url or "", url_fetcher=offline_fetcher).write_pdf()

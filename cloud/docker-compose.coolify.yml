@@ -1,0 +1,99 @@
+# Coolify Production Docker Compose stack for AdTestPro Cloud.
+# Coolify settings:
+#   Base Directory: /
+#   Docker Compose Location: /cloud/docker-compose.coolify.yml
+# Domains to assign in Coolify:
+#   cloud-gateway       -> https://app.adtest.pro (port 3000)
+#   better-auth-studio  -> https://studio.adtest.pro (port 3002, Cloudflare Zero Trust OTP locked)
+#   adtestpro-engine    -> INTERNAL ONLY (no public domain)
+
+services:
+  cloud-gateway:
+    build:
+      context: ..
+      dockerfile: cloud/gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      INTERNAL_PORT: "3001"
+      DATABASE_URL: ${DATABASE_URL}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      APP_URL: ${APP_URL:-${BETTER_AUTH_URL}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      ADTESTPRO_ENGINE_URL: http://adtestpro-engine:8000
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:-AdTestPro <noreply@adtest.pro>}
+      KELVIQ_ENV: ${KELVIQ_ENV:-sandbox}
+      KELVIQ_SERVER_API_KEY: ${KELVIQ_SERVER_API_KEY}
+      KELVIQ_WEBHOOK_SECRET: ${KELVIQ_WEBHOOK_SECRET}
+      KELVIQ_PRO_PLAN_ID: ${KELVIQ_PRO_PLAN_ID:-pro-monthly}
+      KELVIQ_CHECKOUT_URL: ${KELVIQ_CHECKOUT_URL:-}
+      TRIAL_CREDITS: ${TRIAL_CREDITS:-6}
+      PRO_MONTHLY_CREDITS: ${PRO_MONTHLY_CREDITS:-100}
+    expose:
+      - "3000"
+      - "3001"
+    depends_on:
+      adtestpro-engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+  adtestpro-engine:
+    build:
+      context: ..
+      dockerfile: cloud/Dockerfile.engine
+    restart: unless-stopped
+    environment:
+      ADTESTPRO_CLOUD_MODE: "1"
+      ADTESTPRO_DISABLE_KEYRING: "1"
+      DATABASE_URL: ${DATABASE_URL}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      CLOUD_GATEWAY_INTERNAL_URL: http://cloud-gateway:3001
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ADTESTPRO_BASE_URL: ${ADTESTPRO_BASE_URL:-https://openrouter.ai/api/v1}
+      ADTESTPRO_MODEL: ${ADTESTPRO_MODEL:-openai/gpt-4o-mini}
+      ADTESTPRO_MODELS: ${ADTESTPRO_MODELS:-}
+      ADTESTPRO_IMAGE_MODEL: ${ADTESTPRO_IMAGE_MODEL:-}
+      ADTESTPRO_MAX_CONCURRENCY: ${ADTESTPRO_MAX_CONCURRENCY:-12}
+      ADTESTPRO_MAX_CONCURRENT_RUNS: ${ADTESTPRO_MAX_CONCURRENT_RUNS:-8}
+      ADTESTPRO_TIMEOUT_S: ${ADTESTPRO_TIMEOUT_S:-180}
+      TRIAL_CREDITS: ${TRIAL_CREDITS:-6}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5).status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  better-auth-studio:
+    build:
+      context: ..
+      dockerfile: cloud/gateway/Dockerfile.studio
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      APP_URL: ${APP_URL:-${BETTER_AUTH_URL}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      INTERNAL_PROXY_SECRET: ${INTERNAL_PROXY_SECRET}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM: ${EMAIL_FROM:-AdTestPro <noreply@adtest.pro>}
+      KELVIQ_ENV: ${KELVIQ_ENV:-sandbox}
+      KELVIQ_SERVER_API_KEY: ${KELVIQ_SERVER_API_KEY}
+      KELVIQ_WEBHOOK_SECRET: ${KELVIQ_WEBHOOK_SECRET}
+      TRIAL_CREDITS: ${TRIAL_CREDITS:-6}
+    expose:
+      - "3002"
+    depends_on:
+      cloud-gateway:
+        condition: service_healthy

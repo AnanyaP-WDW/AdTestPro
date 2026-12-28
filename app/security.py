@@ -15,7 +15,7 @@ import secrets
 from urllib.parse import urlsplit
 
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 
 logger = logging.getLogger("adtestpro.security")
 
@@ -86,9 +86,11 @@ def same_origin(request: Request) -> bool:
     Non-browser clients (curl, tests) send neither and are not CSRF-able.
     """
     host = request.headers.get("host", "").strip().lower()
+    fwd_host = request.headers.get("x-forwarded-host", "").strip().lower()
     origin = request.headers.get("origin")
     if origin and origin != "null":
-        return bool(host) and urlsplit(origin).netloc.lower() == host
+        netloc = urlsplit(origin).netloc.lower()
+        return (bool(host) and netloc == host) or (bool(fwd_host) and netloc == fwd_host)
     site = request.headers.get("sec-fetch-site", "").strip().lower()
     if not site:
         return origin is None  # opaque origin with no hint is refused
@@ -107,11 +109,44 @@ def _finish(response, path: str):
 
 
 async def security_middleware(request: Request, call_next):
+    from app.cloud.context import (
+        CLOUD_USER_HEADER,
+        internal_proxy_secret,
+        is_cloud_mode,
+        verify_user_header,
+    )
+
     path = request.url.path
     if request.method == "OPTIONS":  # CORS preflight must pass through untouched
         return _finish(await call_next(request), path)
     if path not in OPEN_PATHS:
-        if not authorized(request):
+        if is_cloud_mode():
+            # Static GET/HEAD assets are publicly served for the gateway /auth pages (no traversal).
+            is_public_static = (
+                request.method in ("GET", "HEAD")
+                and path.startswith("/static/")
+                and ".." not in path
+            )
+            if not is_public_static:
+                user = verify_user_header(
+                    request.headers.get(CLOUD_USER_HEADER),
+                    internal_proxy_secret(),
+                )
+                if user is None:
+                    logger.warning("refused unsigned cloud engine request %s %s", request.method, path)
+                    return _finish(PlainTextResponse("Direct engine access denied.", status_code=403), path)
+                request.state.cloud_user = user
+                if path in ("/openapi.json", "/docs", "/redoc", "/settings"):
+                    return _finish(PlainTextResponse("Not found.", status_code=404), path)
+                if path in ("/api/evaluations", "/api/ab-tests"):
+                    return _finish(
+                        JSONResponse(
+                            status_code=403,
+                            content={"detail": "Programmatic API is disabled in AdTestPro Cloud v1. Use the web interface."},
+                        ),
+                        path,
+                    )
+        elif not authorized(request):
             response = PlainTextResponse("Authentication required.", status_code=401)
             response.headers["WWW-Authenticate"] = 'Basic realm="AdTestPro", charset="UTF-8"'
             return _finish(response, path)

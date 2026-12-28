@@ -28,6 +28,10 @@
     </p>
     <p class="pending__note">You can leave this page or close the tab — reopening the app
         brings you back to this run.</p>
+    <p class="pending__note" id="live-failed" role="alert" hidden>
+        <span id="live-failed-msg"></span>
+        <a class="link" href="{{ '/ab' if is_ab else '/' }}">{{ 'Start a new A/B test' if is_ab else 'Start a new flash poll' }}</a>.
+    </p>
     <p class="pending__note" id="live-lost" hidden>This run was interrupted or expired.
         <a class="link" href="{{ '/ab' if is_ab else '/' }}">{{ 'Start a new A/B test' if is_ab else 'Start a new flash poll' }}</a>.</p>
 </div>
@@ -42,11 +46,21 @@
     var elapsed = document.getElementById("live-elapsed");
     var panel = document.getElementById("live-panel");
     var lost = document.getElementById("live-lost");
+    var failed = document.getElementById("live-failed");
+    var failedMsg = document.getElementById("live-failed-msg");
     var lastStage = "";
 
     function render(data) {
         if (data.state === "done" && data.redirect_url) {
             window.location.replace(data.redirect_url);
+            return true;
+        }
+        if (data.state === "failed" && failed && failedMsg) {
+            var msg = data.error || "Evaluation failed.";
+            if (data.refunded) msg += " Your credits were automatically refunded.";
+            failedMsg.textContent = msg + " ";
+            failed.hidden = false;
+            stage.textContent = "Run failed";
             return true;
         }
         if (data.state !== "running") {

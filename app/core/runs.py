@@ -217,9 +217,15 @@ def save_ab_run(
     return result.evaluation_id
 
 
-def record(result: EvaluationResult, thumb_uri: Optional[str] = None) -> Optional[str]:
+def record(result: EvaluationResult, thumb_uri: Optional[str] = None,
+           *, user_id: Optional[str] = None) -> Optional[str]:
     """Best-effort save. Storage failures warn and return None — never break a run."""
+    from app.cloud.context import is_cloud_mode
+
     try:
+        if is_cloud_mode():
+            from app.cloud import pg_runs
+            return pg_runs.save_run(user_id or "", result, thumb_uri=thumb_uri)
         return save_run(result, thumb_uri=thumb_uri)
     except Exception as e:
         logger.warning("run record failed: %s", type(e).__name__)
@@ -230,17 +236,30 @@ def record_ab(
     result: ABTestResult,
     thumb_uri_a: Optional[str] = None,
     thumb_uri_b: Optional[str] = None,
+    *,
+    user_id: Optional[str] = None,
 ) -> Optional[str]:
     """Best-effort A/B save. Storage failures warn and return None — never break a run."""
+    from app.cloud.context import is_cloud_mode
+
     try:
+        if is_cloud_mode():
+            from app.cloud import pg_runs
+            return pg_runs.save_ab_run(user_id or "", result, thumb_uri_a=thumb_uri_a, thumb_uri_b=thumb_uri_b)
         return save_ab_run(result, thumb_uri_a=thumb_uri_a, thumb_uri_b=thumb_uri_b)
     except Exception as e:
         logger.warning("A/B run record failed: %s", type(e).__name__)
         return None
 
 
-def get_run(evaluation_id: str, path: Optional[Path] = None) -> dict[str, Any]:
+def get_run(evaluation_id: str, path: Optional[Path] = None,
+            *, user_id: Optional[str] = None) -> dict[str, Any]:
     """Full row with parsed `result` dict. Raises RunRecordError when missing/corrupt."""
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode() and path is None:
+        from app.cloud import pg_runs
+        return pg_runs.get_run(user_id or "", evaluation_id)
     conn = connect(path)
     try:
         row = conn.execute("SELECT * FROM runs WHERE evaluation_id = ?",
@@ -260,8 +279,14 @@ def get_run(evaluation_id: str, path: Optional[Path] = None) -> dict[str, Any]:
 
 
 def list_runs(limit: int = 50, offset: int = 0,
-              path: Optional[Path] = None) -> list[dict[str, Any]]:
+              path: Optional[Path] = None,
+              *, user_id: Optional[str] = None) -> list[dict[str, Any]]:
     """Newest-first metadata rows (no result JSON / thumbnails)."""
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode() and path is None:
+        from app.cloud import pg_runs
+        return pg_runs.list_runs(user_id or "", limit=limit, offset=offset)
     conn = connect(path)
     try:
         rows = conn.execute(

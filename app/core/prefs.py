@@ -30,7 +30,15 @@ def default_path() -> Path:
     return data_dir() / PREFERENCES_FILENAME
 
 
-def load_prefs(path: Optional[Path] = None) -> dict:
+def load_prefs(path: Optional[Path] = None, *, user_id: Optional[str] = None) -> dict:
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode() and path is None:
+        from app.cloud import pg_runs
+        try:
+            return pg_runs.load_prefs(user_id or "")
+        except Exception:
+            return {}
     path = path or default_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -39,7 +47,13 @@ def load_prefs(path: Optional[Path] = None) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def save_prefs(prefs: dict, path: Optional[Path] = None) -> Path:
+def save_prefs(prefs: dict, path: Optional[Path] = None, *, user_id: Optional[str] = None) -> Optional[Path]:
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode() and path is None:
+        from app.cloud import pg_runs
+        pg_runs.save_prefs(user_id or "", prefs)
+        return None
     path = path or default_path()
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(prefs, indent=2), encoding="utf-8")
@@ -51,7 +65,16 @@ def save_prefs(prefs: dict, path: Optional[Path] = None) -> Path:
     return path
 
 
-def clear_prefs(path: Optional[Path] = None) -> None:
+def clear_prefs(path: Optional[Path] = None, *, user_id: Optional[str] = None) -> None:
+    from app.cloud.context import is_cloud_mode
+
+    if is_cloud_mode() and path is None:
+        from app.cloud import pg_runs
+        try:
+            pg_runs.clear_prefs(user_id or "")
+        except Exception:
+            pass
+        return
     path = path or default_path()
     try:
         path.unlink()
