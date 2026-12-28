@@ -181,4 +181,24 @@ describe("public gateway routes & reverse proxy", () => {
     });
     expect(hugeWebhook.status).toBe(413);
   });
+
+  it("blocks reflected XSS in /auth/reset-password and rejects spoofed X-Forwarded-Host CSRF", async () => {
+    const { app } = setup(null);
+    const xssRes = await app.request(
+      "https://app.adtest.pro/auth/reset-password?token=%3C%2Fscript%3E%3Cscript%3Ealert(1)%3C%2Fscript%3E"
+    );
+    expect(xssRes.status).toBe(200);
+    expect(xssRes.headers.get("referrer-policy")).toBe("no-referrer");
+    const html = await xssRes.text();
+    expect(html).not.toContain("alert(1)");
+
+    const spoofCsrf = await app.request("https://app.adtest.pro/api/billing/checkout", {
+      method: "POST",
+      headers: {
+        origin: "https://evil.example",
+        "x-forwarded-host": "evil.example",
+      },
+    });
+    expect(spoofCsrf.status).toBe(403);
+  });
 });

@@ -112,7 +112,7 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
 
   // 4. Static assets needed by both /auth pages and the main app
   app.get("/static/*", async (c) => {
-    return proxyToEngine(c.req.raw, { engineUrl: config.engineUrl, fetchImpl });
+    return proxyToEngine(c.req.raw, { engineUrl: config.engineUrl, appUrl: config.appUrl, fetchImpl });
   });
 
   // 5. SSR Auth pages (/auth, /auth/reset-password)
@@ -126,6 +126,7 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
     c.header("Content-Security-Policy", AUTH_PAGE_CSP);
     c.header("X-Frame-Options", "DENY");
     c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "no-referrer");
     return c.html(
       renderAuthPage({
         next,
@@ -140,7 +141,8 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
     c.header("Content-Security-Policy", AUTH_PAGE_CSP);
     c.header("X-Frame-Options", "DENY");
     c.header("X-Content-Type-Options", "nosniff");
-    return c.html(renderResetPasswordPage(c.req.query("token") || ""));
+    c.header("Referrer-Policy", "no-referrer");
+    return c.html(renderResetPasswordPage());
   });
 
   // 6. Authenticated Cloud Account & Billing APIs
@@ -185,6 +187,9 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
       const res = await billing.createCheckoutForUser(user);
       return c.json(res);
     } catch (err) {
+      if (err instanceof Error && err.message === "rate_limited") {
+        return c.json({ error: "rate_limited", message: "Please wait a moment before retrying." }, 429);
+      }
       console.error("[adtestpro-cloud] checkout error:", err);
       return c.json({ error: "billing_unavailable" }, 502);
     }
@@ -197,10 +202,16 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
     }
     const user = await auth.getSessionUser(c.req.raw.headers);
     if (!user) return c.json({ error: "unauthorized" }, 401);
+    if (!user.emailVerified) {
+      return c.json({ error: "email_unverified", message: "Verify your email first." }, 403);
+    }
     try {
       const url = await billing.createPortalForUser(user.id);
       return c.json({ url });
     } catch (err) {
+      if (err instanceof Error && err.message === "rate_limited") {
+        return c.json({ error: "rate_limited", message: "Please wait a moment before retrying." }, 429);
+      }
       console.error("[adtestpro-cloud] portal error:", err);
       return c.json({ error: "portal_unavailable" }, 502);
     }
@@ -259,6 +270,7 @@ const MAX_WEBHOOK_BYTES = 256 * 1024;
 
     return proxyToEngine(c.req.raw, {
       engineUrl: config.engineUrl,
+      appUrl: config.appUrl,
       signedUserHeader: signed,
       fetchImpl,
     });

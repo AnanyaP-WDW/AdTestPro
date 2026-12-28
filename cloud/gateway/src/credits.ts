@@ -451,4 +451,27 @@ export class CreditLedger {
       return { refunded: true, restoredCredits, balance };
     });
   }
+
+  /**
+   * Refunds orphaned reserved runs older than maxAgeMinutes that have no saved
+   * evaluation_runs row (protects users against container SIGKILL/OOM mid-run).
+   */
+  async reapStaleReservedRuns(maxAgeMinutes = 15): Promise<number> {
+    const stale = await this.pool.query<{ run_id: string; user_id: string }>(
+      `SELECT cr.run_id, cr.user_id
+       FROM credit_runs cr
+       LEFT JOIN evaluation_runs er ON er.evaluation_id = cr.run_id
+       WHERE cr.status = 'reserved'
+         AND cr.created_at < now() - ($1::numeric * interval '1 minute')
+         AND er.evaluation_id IS NULL
+       LIMIT 100`,
+      [maxAgeMinutes]
+    );
+    let refunded = 0;
+    for (const row of stale.rows) {
+      const res = await this.refundRun(row.user_id, row.run_id);
+      if (res.refunded) refunded++;
+    }
+    return refunded;
+  }
 }

@@ -1,5 +1,14 @@
 import { sanitizeNextPath } from "./proxy.js";
 
+function safeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+}
+
 function escapeHtml(raw: string): string {
   return raw
     .replaceAll("&", "&amp;")
@@ -121,7 +130,7 @@ export function renderAuthPage(opts: { next?: string; trialCredits: number; init
 
   const script = `
   (function () {
-    var NEXT = ${JSON.stringify(safeNext)};
+    var NEXT = ${safeInlineJson(safeNext)};
     var tabIn = document.getElementById("tab-signin");
     var tabUp = document.getElementById("tab-signup");
     var fIn = document.getElementById("signin-form");
@@ -215,7 +224,7 @@ export function renderAuthPage(opts: { next?: string; trialCredits: number; init
   return authShell("AdTestPro Cloud — Sign in", body, script);
 }
 
-export function renderResetPasswordPage(token: string): string {
+export function renderResetPasswordPage(): string {
   const body = `
     <div class="auth-card">
       <h1 style="font-size:18px;margin-bottom:12px;">Set a new password</h1>
@@ -233,9 +242,10 @@ export function renderResetPasswordPage(token: string): string {
     </div>
   `;
 
+  // Read token strictly client-side from query string so untrusted input is never interpolated into HTML/script.
   const script = `
   (function () {
-    var TOKEN = ${JSON.stringify(token)};
+    var TOKEN = (new URLSearchParams(window.location.search).get("token") || "").trim();
     var form = document.getElementById("reset-form");
     var msg = document.getElementById("auth-msg");
     function showMsg(text, kind) {
@@ -243,7 +253,7 @@ export function renderResetPasswordPage(token: string): string {
       msg.className = "auth-msg " + (kind === "ok" ? "auth-msg--ok" : "auth-msg--err");
       msg.hidden = !text;
     }
-    if (!TOKEN) {
+    if (!TOKEN || TOKEN.length > 512) {
       showMsg("Reset token is missing or invalid. Request a new password reset link.", "err");
       document.getElementById("rp-submit").disabled = true;
     }

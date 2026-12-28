@@ -70,10 +70,26 @@ const internalServer = serve(
 
 function shutdown(signal: string): void {
   console.log(`[adtestpro-cloud] received ${signal}, shutting down`);
+  clearInterval(reaperTimer);
   publicServer.close();
   internalServer.close();
   void pool.end().finally(() => process.exit(0));
 }
+
+// Reap orphaned reserved runs (e.g., if adtestpro-engine was SIGKILLed mid-run).
+const runReaper = () => {
+  void ledger
+    .reapStaleReservedRuns(15)
+    .then((n) => {
+      if (n > 0) console.log(`[adtestpro-cloud] reaped ${n} stale reserved credit run(s)`);
+    })
+    .catch((err) => {
+      console.error("[adtestpro-cloud] stale run reaper error:", err);
+    });
+};
+runReaper();
+const reaperTimer = setInterval(runReaper, 10 * 60_000);
+reaperTimer.unref();
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));

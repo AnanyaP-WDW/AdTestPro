@@ -29,6 +29,8 @@ export interface SyncResult {
 
 const MAX_BG_SYNC_MAP_SIZE = 5000;
 const BG_SYNC_COOLDOWN_MS = 60_000;
+const FORCE_SYNC_COOLDOWN_MS = 2_000;
+const ACTION_COOLDOWN_MS = 3_000;
 
 function utcDay(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -58,6 +60,17 @@ function asObj(val: unknown): Record<string, unknown> {
 
 export class BillingService {
   private readonly lastBgSyncMs = new Map<string, number>();
+  private readonly lastForceSyncMs = new Map<string, number>();
+  private readonly lastActionMs = new Map<string, number>();
+
+  private checkActionCooldown(userId: string): boolean {
+    const nowMs = this.nowFn().getTime();
+    const last = this.lastActionMs.get(userId) ?? 0;
+    if (nowMs - last < ACTION_COOLDOWN_MS) return false;
+    if (this.lastActionMs.size >= MAX_BG_SYNC_MAP_SIZE) this.lastActionMs.clear();
+    this.lastActionMs.set(userId, nowMs);
+    return true;
+  }
 
   constructor(
     private readonly pool: LockablePool,
@@ -338,11 +351,30 @@ export class BillingService {
    * Refuses to revoke active credits when any upstream lookup fails (complete === false).
    */
   async syncAccountFromKelviq(
-    user: { id: string; email: string },
+    user: { id: string; email: string; emailVerified?: boolean },
     opts: { force?: boolean } = {}
   ): Promise<SyncResult> {
     const nowMs = this.nowFn().getTime();
-    if (!opts.force) {
+    if (opts.force) {
+      const lastForce = this.lastForceSyncMs.get(user.id) ?? 0;
+      if (nowMs - lastForce < FORCE_SYNC_COOLDOWN_MS) {
+        const acc = await this.getAccount(user.id);
+        const balance = await this.ledger.getBalance(user.id);
+        return {
+          synced: false,
+          throttled: true,
+          active: acc.planId === "pro" && acc.status === "active",
+          complete: true,
+          planId: acc.planId,
+          status: acc.status,
+          balance,
+        };
+      }
+      if (this.lastForceSyncMs.size >= MAX_BG_SYNC_MAP_SIZE) {
+        this.lastForceSyncMs.clear();
+      }
+      this.lastForceSyncMs.set(user.id, nowMs);
+    } else {
       const last = this.lastBgSyncMs.get(user.id) ?? 0;
       if (nowMs - last < BG_SYNC_COOLDOWN_MS) {
         const acc = await this.getAccount(user.id);
@@ -366,9 +398,10 @@ export class BillingService {
     this.lastBgSyncMs.set(user.id, nowMs);
 
     const existing = await this.getAccount(user.id);
+    // Only allow Kelviq email-fallback lookup for verified email addresses.
     const lookup = await this.kelviq.findLiveSubscription({
       userId: user.id,
-      email: user.email,
+      email: user.emailVerified === false ? "" : user.email,
       kelviqCustomerId: existing.kelviqCustomerId,
     });
 
@@ -446,7 +479,11 @@ export class BillingService {
     id: string;
     email: string;
     name?: string | null;
+    emailVerified?: boolean;
   }): Promise<{ alreadyActive: true } | { alreadyActive: false; url: string }> {
+    if (!this.checkActionCooldown(`checkout:${user.id}`)) {
+      throw new Error("rate_limited");
+    }
     const sync = await this.syncAccountFromKelviq(user, { force: true });
     if (sync.active) {
       return { alreadyActive: true };
@@ -456,6 +493,9 @@ export class BillingService {
   }
 
   async createPortalForUser(userId: string): Promise<string> {
+    if (!this.checkActionCooldown(`portal:${userId}`)) {
+      throw new Error("rate_limited");
+    }
     const acc = await this.getAccount(userId);
     return this.kelviq.createPortalSession(userId, acc.kelviqCustomerId);
   }

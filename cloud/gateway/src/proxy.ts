@@ -87,14 +87,11 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 export function isSameOriginRequest(req: Request, appUrl: string): boolean {
   if (!UNSAFE_METHODS.has(req.method.toUpperCase())) return true;
   const expectedOrigin = new URL(appUrl).origin.toLowerCase();
-  const hostHeader = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").trim().toLowerCase();
   const origin = req.headers.get("origin");
   if (origin && origin !== "null") {
     try {
       const originUrl = new URL(origin);
-      if (originUrl.origin.toLowerCase() === expectedOrigin) return true;
-      if (hostHeader && originUrl.host.toLowerCase() === hostHeader) return true;
-      return false;
+      return originUrl.origin.toLowerCase() === expectedOrigin;
     } catch {
       return false;
     }
@@ -115,6 +112,7 @@ export function bodyLimitForPath(pathname: string): number {
 
 export interface ProxyOptions {
   engineUrl: string;
+  appUrl?: string;
   signedUserHeader?: string;
   fetchImpl?: typeof fetch;
 }
@@ -143,18 +141,18 @@ export async function proxyToEngine(req: Request, opts: ProxyOptions): Promise<R
     }
   }
 
+  const STRIP_FWD = new Set(["x-forwarded-host", "x-forwarded-proto"]);
   const outHeaders = new Headers();
   req.headers.forEach((value, key) => {
     const low = key.toLowerCase();
-    if (STRIP_CLIENT_HEADERS.has(low)) return;
+    if (STRIP_CLIENT_HEADERS.has(low) || STRIP_FWD.has(low)) return;
     outHeaders.set(key, value);
   });
 
-  const origHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
-  if (origHost) {
-    outHeaders.set("x-forwarded-host", origHost);
-  }
-  outHeaders.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
+  // Always derive forwarded host/proto from trusted appUrl (never client-supplied headers).
+  const canonical = opts.appUrl ? new URL(opts.appUrl) : incomingUrl;
+  outHeaders.set("x-forwarded-host", canonical.host);
+  outHeaders.set("x-forwarded-proto", canonical.protocol.replace(":", ""));
   if (opts.signedUserHeader) {
     outHeaders.set(CLOUD_USER_HEADER, opts.signedUserHeader);
   }

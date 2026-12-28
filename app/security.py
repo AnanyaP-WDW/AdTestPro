@@ -121,8 +121,13 @@ async def security_middleware(request: Request, call_next):
         return _finish(await call_next(request), path)
     if path not in OPEN_PATHS:
         if is_cloud_mode():
-            # Static assets are publicly served for the gateway /auth pages.
-            if not path.startswith("/static/"):
+            # Static GET/HEAD assets are publicly served for the gateway /auth pages (no traversal).
+            is_public_static = (
+                request.method in ("GET", "HEAD")
+                and path.startswith("/static/")
+                and ".." not in path
+            )
+            if not is_public_static:
                 user = verify_user_header(
                     request.headers.get(CLOUD_USER_HEADER),
                     internal_proxy_secret(),
