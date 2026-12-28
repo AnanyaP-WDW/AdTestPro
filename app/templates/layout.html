@@ -18,8 +18,20 @@
     </script>
     <link rel="stylesheet" href="/static/app.css">
     <script src="/static/app.js" defer></script>
+    {% if cloud_mode %}
+    <script src="/static/cloud.js" defer></script>
+    {% endif %}
 </head>
-<body>
+<body{% if cloud_mode and cloud_user %}
+      data-cloud-mode="1"
+      data-cloud-email="{{ cloud_user.email }}"
+      data-cloud-verified="{{ '1' if cloud_user.email_verified else '0' }}"
+      data-cloud-pro="{{ '1' if cloud_user.is_pro else '0' }}"
+      data-cloud-credits="{{ cloud_user.credits_total }}"
+      data-cloud-credits-monthly="{{ cloud_user.credits_monthly }}"
+      data-cloud-credits-permanent="{{ cloud_user.credits_permanent }}"
+      data-cloud-max-personas="{{ cloud_user.max_personas }}"
+      {% endif %}>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="shell-header">
     <div class="shell-header__bar">
@@ -32,10 +44,24 @@
             <a href="/" {% if nav == 'evaluate' %}aria-current="page"{% endif %}>Flash poll</a>
             <a href="/ab" {% if nav == 'ab' %}aria-current="page"{% endif %}>A/B test</a>
             <a href="/runs" {% if nav == 'runs' %}aria-current="page"{% endif %}>Runs</a>
+            {% if not cloud_mode %}
             <a href="/docs" {% if nav == 'api' %}aria-current="page"{% endif %}>API docs</a>
             <a href="/settings" {% if nav == 'settings' %}aria-current="page"{% endif %}>Settings</a>
+            {% endif %}
         </nav>
         <div class="shell-header__end">
+            {% if cloud_mode and cloud_user %}
+            <span class="cloud-pill tnum" id="cloud-credits-pill" role="status"
+                  title="Monthly: {{ cloud_user.credits_monthly }} · Permanent: {{ cloud_user.credits_permanent }}">
+                <span class="cloud-pill__count" id="cloud-credits-count">{{ cloud_user.credits_total }}</span> credits
+            </span>
+            {% if cloud_user.is_pro %}
+            <button type="button" class="btn btn--ghost btn--sm" data-cloud-action="portal">Manage billing</button>
+            {% else %}
+            <button type="button" class="btn btn--primary btn--sm" data-cloud-action="checkout">Upgrade to Pro</button>
+            {% endif %}
+            <button type="button" class="btn btn--ghost btn--sm" data-cloud-action="signout" title="Signed in as {{ cloud_user.email }}">Sign out</button>
+            {% else %}
             {% if ready %}
             <span class="readiness readiness--ok" role="status"><span class="readiness__dot" aria-hidden="true"></span>Provider ready</span>
             {% else %}
@@ -43,10 +69,22 @@
                title="Missing: {{ (ready_missing if ready_missing else ['Provider API key'])|join(', ') }} — click to configure">
                 <span class="readiness__dot" aria-hidden="true"></span>Not configured</a>
             {% endif %}
+            {% endif %}
             <button type="button" id="theme-toggle" aria-pressed="false" aria-label="Toggle dark mode" class="theme-toggle">◐</button>
         </div>
     </div>
 </header>
+{% if cloud_mode and cloud_user and not cloud_user.email_verified %}
+<div class="cloud-verify-bar" id="cloud-verify-banner" role="status">
+    <div class="cloud-verify-bar__inner">
+        <span>Verify <strong>{{ cloud_user.email }}</strong> to unlock your <strong>{{ trial_credits|default(6) }} free trial credits</strong> and start running evaluations.</span>
+        <span class="cloud-verify-bar__actions">
+            <button type="button" class="btn btn--ghost btn--sm" data-cloud-action="resend-verify">Resend email</button>
+            <button type="button" class="btn btn--primary btn--sm" data-cloud-action="check-verify">I've verified</button>
+        </span>
+    </div>
+</div>
+{% endif %}
 <div class="page-header">
     <div>
         <nav class="crumbs" aria-label="Breadcrumb">{% block crumbs %}<a href="/">Flash poll</a>{% endblock %}</nav>

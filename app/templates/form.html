@@ -5,7 +5,7 @@
 {% block page_sub %}Screen one creative against a coverage panel. Typical run: about a minute, cents per evaluation.{% endblock %}
 {% block content %}
 
-{% if not ready %}
+{% if not ready and not cloud_mode %}
 <div class="alert alert--warn" role="alert">
     <p class="alert__title">Provider not configured</p>
     <p>Missing: {{ (ready_missing if ready_missing else ['Provider API key'])|join(', ') }}.
@@ -14,7 +14,12 @@
 </div>
 {% endif %}
 
-{% if submit_error %}
+{% if cloud_mode and billing_error == 'insufficient_credits' %}
+<div class="alert alert--warn" role="alert">
+    <p class="alert__title">Not enough credits</p>
+    <p>{{ submit_error }} <button type="button" class="btn btn--primary btn--sm" data-cloud-action="checkout" style="margin-left:8px;">Upgrade to Pro</button></p>
+</div>
+{% elif submit_error %}
 <div class="error-summary" role="alert" tabindex="-1" id="submit-error">
     <p class="alert__title">{{ submit_error }}</p>
     <ul>
@@ -228,11 +233,26 @@
                         <input class="input" type="number" id="persona_count" name="persona_count" required
                                min="1" max="{{ persona_count_max }}" value="{{ form_values.get('persona_count', persona_count_default) }}"
                                aria-describedby="persona-count-help">
-                        <p class="field__help" id="persona-count-help">1–{{ persona_count_max }} personas. Larger panels cost and run linearly longer; 12 is the balanced default.</p>
+                        <p class="field__help" id="persona-count-help">
+                            {% if cloud_mode and cloud_user and not cloud_user.is_pro %}
+                            1–{{ persona_count_max }} personas on Free (1 credit). Upgrade to Pro for panels up to 25 personas (2 credits) and watermark-free PDFs.
+                            {% elif cloud_mode %}
+                            1–{{ persona_count_max }} personas. 1 credit (≤12 personas) or 2 credits (13–25 personas).
+                            {% else %}
+                            1–{{ persona_count_max }} personas. Larger panels cost and run linearly longer; 12 is the balanced default.
+                            {% endif %}
+                        </p>
                         {% if field_errors.get('persona_count') %}<p class="field__error">{{ field_errors['persona_count'] }}</p>{% endif %}
                     </div>
                 </div>
             </section>
+
+            {% if cloud_mode %}
+            <div class="cloud-shortage" id="cloud-shortage" role="status" hidden>
+                <span id="cloud-shortage-msg"></span>
+                <button type="button" class="btn btn--primary btn--sm" data-cloud-action="checkout" id="cloud-shortage-upgrade">Upgrade to Pro</button>
+            </div>
+            {% endif %}
 
             <div class="action-bar">
                 <p class="action-bar__summary" id="run-summary" aria-live="polite"></p>
