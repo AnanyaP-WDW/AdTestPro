@@ -417,3 +417,50 @@ def test_settings_headless_keyring_message(monkeypatch):
     html = TestClient(app).get("/settings").text
     assert "headless or container environment" in html
     assert "install the <code>keyring</code> package" not in html
+
+
+def test_scoring_pool_cards_render_primary_badge_and_set_as_primary_buttons():
+    from app.core.settings import SUPPORTED_POOL_MODELS
+
+    html = TestClient(app).get("/settings").text
+    assert html.count('name="set_primary_model"') == len(SUPPORTED_POOL_MODELS)
+    assert "Primary model (default)" in html
+    assert "Set as primary" in html
+    assert "onclick=" not in html
+
+
+def test_set_as_primary_saves_immediately_and_preserves_pool_and_fields(monkeypatch):
+    captured = _saved(monkeypatch)
+    app.state.provider_settings = ProviderSettings(keys=[_mk()], active_key_id="k1")
+    c = TestClient(app)
+    r = c.post("/settings", data={
+        "model": "openai/gpt-4o-mini",
+        "set_primary_model": "anthropic/claude-sonnet-5",
+        "pool_models": ["openai/gpt-4o-mini", "anthropic/claude-sonnet-5"],
+        "image_model": "google/gemini-3.1-flash-lite-image",
+        "timeout_s": "90",
+    })
+    assert r.status_code == 200
+    assert "Settings saved and applied" in r.text
+    saved = captured["settings"]
+    assert saved.model == "anthropic/claude-sonnet-5"
+    assert saved.models == "openai/gpt-4o-mini, anthropic/claude-sonnet-5"
+    assert saved.image_model == "google/gemini-3.1-flash-lite-image"
+    assert saved.timeout_s == 90.0
+    assert os.getenv("ADTESTPRO_MODEL") == "anthropic/claude-sonnet-5"
+    assert 'value="anthropic/claude-sonnet-5"' in r.text
+    assert 'pool-card pool-card--primary" data-pool-model="anthropic/claude-sonnet-5"' in r.text
+
+
+def test_set_as_primary_rejects_unknown_model_id(monkeypatch):
+    captured = _saved(monkeypatch)
+    c = TestClient(app)
+    r = c.post("/settings", data={
+        "model": "",
+        "set_primary_model": "unknown-vendor/not-in-pool",
+        "image_model": "",
+        "timeout_s": "",
+    })
+    assert r.status_code == 422
+    assert "Unknown scoring-pool model." in r.text
+    assert captured == {}
