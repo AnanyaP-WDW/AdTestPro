@@ -172,6 +172,8 @@
 
 <!-- Models -->
 <form method="post" action="/settings">
+    {# First submit button in tree order ensures pressing Enter in #model/#timeout_s saves the form instead of triggering a card's Set as primary button. #}
+    <button type="submit" name="action" value="save" class="visually-hidden" tabindex="-1" aria-hidden="true">Save settings</button>
     <section class="card" aria-labelledby="h-models" style="margin-top:16px;">
         <div class="card__body">
             <div class="form-section__head">
@@ -200,17 +202,30 @@
                     </legend>
                     <div class="cols cols-2">
                         {% for m in supported_pool_models %}
-                        <label class="choice">
-                            <input type="checkbox" name="pool_models" value="{{ m.id }}"
-                                   {% if m.id in selected_pool_models %}checked{% endif %}>
-                            <span>
-                                <span class="choice__title">{{ m.label }}</span><br>
-                                <span class="choice__hint">{{ vendor_names.get(m.vendor, m.vendor) }} · {{ m.blurb }}<br><code class="small muted">{{ m.id }}</code></span>
-                            </span>
-                        </label>
+                        {% set is_primary = (effective_primary_model == m.id) %}
+                        <div class="pool-card{% if is_primary %} pool-card--primary{% endif %}" data-pool-model="{{ m.id }}">
+                            <label class="pool-card__check">
+                                <input type="checkbox" name="pool_models" value="{{ m.id }}"
+                                       {% if m.id in selected_pool_models %}checked{% endif %}>
+                                <span>
+                                    <span class="choice__title">{{ m.label }}</span><br>
+                                    <span class="choice__hint">{{ vendor_names.get(m.vendor, m.vendor) }} · {{ m.blurb }}<br><code class="small muted">{{ m.id }}</code></span>
+                                </span>
+                            </label>
+                            <div class="pool-card__foot">
+                                <span class="pool-card__badge" data-primary-badge{% if not is_primary %} hidden{% endif %}>
+                                    Primary model{% if is_primary and not explicit_primary_model %} (default){% endif %}
+                                </span>
+                                <button type="submit" name="set_primary_model" value="{{ m.id }}"
+                                        class="btn btn--ghost btn--xs pool-card__primary-btn"
+                                        data-set-primary="{{ m.id }}"{% if is_primary %} hidden{% endif %}>
+                                    Set as primary
+                                </button>
+                            </div>
+                        </div>
                         {% endfor %}
                     </div>
-                    <p class="field__help">Checked models rotate per persona during scoring; blank pool = primary model only.</p>
+                    <p class="field__help">Checked models rotate per persona during scoring; blank pool = primary model only. Click <strong>Set as primary</strong> on any card to save and apply it as the primary text model.</p>
                 </fieldset>
                 {% if pool_warning %}<p class="field__error" role="status">{{ pool_warning }}</p>{% endif %}
             </div>

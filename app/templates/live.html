@@ -12,21 +12,37 @@
 </div>
 {% endif %}
 
-<div class="card pending is-visible" id="live"
-     data-status-url="/runs/{{ evaluation_id }}/status">
-    <div class="pending__spinner" aria-hidden="true"></div>
+<div class="card pending pending--studio is-visible" id="live"
+     data-status-url="/runs/{{ evaluation_id }}/status"
+     data-eval-id="{{ evaluation_id }}"
+     data-is-ab="{{ '1' if is_ab else '0' }}"
+     data-panel-size="{{ status.panel_size }}"
+     data-initial-stage="{{ status.stage }}"
+     data-personas-done="{{ status.personas_done }}"
+     data-personas-total="{{ status.personas_total }}">
     <p class="pending__title" id="live-stage" aria-live="polite">{{ status.stage_label }}…</p>
     <progress id="live-bar" max="100" value="{{ status.percent }}"
               aria-label="Evaluation progress"></progress>
-    <p class="pending__elapsed tnum" id="live-elapsed">{{ status.elapsed_s }}s elapsed</p>
-    <p class="pending__note" id="live-panel">
-        {%- if status.personas_total -%}
-            {{ status.personas_done }} of {{ status.personas_total }} personas answered.
-        {%- else -%}
-            Preparing the panel.
-        {%- endif -%}
-    </p>
-    <p class="pending__note">You can leave this page or close the tab — reopening the app
+    <div class="pending__meta-row">
+        <span class="pending__elapsed tnum" id="live-elapsed">{{ status.elapsed_s }}s elapsed</span>
+        <span class="pending__note" id="live-panel">
+            {%- if status.personas_total -%}
+                {{ status.personas_done }} of {{ status.personas_total }} personas answered.
+            {%- else -%}
+                Preparing the panel.
+            {%- endif -%}
+        </span>
+    </div>
+
+    {% set loader_mode = 'live' %}
+    {% set loader_is_ab = is_ab %}
+    {% set loader_panel_size = status.panel_size %}
+    {% set loader_personas_done = status.personas_done %}
+    {% set loader_stage = status.stage %}
+    {% set loader_eval_id = evaluation_id %}
+    {% include "_panel_loader.html" %}
+
+    <p class="pending__note" style="margin-top:16px;">You can leave this page or close the tab — reopening the app
         brings you back to this run.</p>
     <p class="pending__note" id="live-failed" role="alert" hidden>
         <span id="live-failed-msg"></span>
@@ -35,62 +51,4 @@
     <p class="pending__note" id="live-lost" hidden>This run was interrupted or expired.
         <a class="link" href="{{ '/ab' if is_ab else '/' }}">{{ 'Start a new A/B test' if is_ab else 'Start a new flash poll' }}</a>.</p>
 </div>
-
-<script>
-(function () {
-    var card = document.getElementById("live");
-    if (!card) return;
-    var url = card.getAttribute("data-status-url");
-    var stage = document.getElementById("live-stage");
-    var bar = document.getElementById("live-bar");
-    var elapsed = document.getElementById("live-elapsed");
-    var panel = document.getElementById("live-panel");
-    var lost = document.getElementById("live-lost");
-    var failed = document.getElementById("live-failed");
-    var failedMsg = document.getElementById("live-failed-msg");
-    var lastStage = "";
-
-    function render(data) {
-        if (data.state === "done" && data.redirect_url) {
-            window.location.replace(data.redirect_url);
-            return true;
-        }
-        if (data.state === "failed" && failed && failedMsg) {
-            var msg = data.error || "Evaluation failed.";
-            if (data.refunded) msg += " Your credits were automatically refunded.";
-            failedMsg.textContent = msg + " ";
-            failed.hidden = false;
-            stage.textContent = "Run failed";
-            return true;
-        }
-        if (data.state !== "running") {
-            lost.hidden = false;
-            card.classList.remove("is-visible");
-            return true;
-        }
-        if (data.stage_label && data.stage_label !== lastStage) {
-            lastStage = data.stage_label;
-            stage.textContent = data.stage_label + "…";
-        }
-        if (typeof data.percent === "number") bar.value = data.percent;
-        elapsed.textContent = data.elapsed_s + "s elapsed";
-        if (data.personas_total) {
-            panel.textContent = data.personas_done + " of " + data.personas_total +
-                " personas answered.";
-        }
-        return false;
-    }
-
-    function poll() {
-        fetch(url, {cache: "no-store", headers: {"Accept": "application/json"}})
-            .then(function (r) { return r.ok ? r.json() : null; })
-            .then(function (data) {
-                if (data && !render(data)) window.setTimeout(poll, 1500);
-            })
-            .catch(function () { window.setTimeout(poll, 3000); });
-    }
-
-    poll();
-})();
-</script>
 {% endblock %}

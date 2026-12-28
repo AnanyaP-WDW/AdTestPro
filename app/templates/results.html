@@ -4,6 +4,15 @@
 {% block page_title %}Evaluation report{% endblock %}
 {% block page_sub %}Buyer-fit screening brief. Every number is computed in code; the model never writes a score.{% endblock %}
 {% block content %}
+{% if result and result.scores %}
+{% set rated_qs = result.scores.per_question | selectattr('mean', 'ne', none) | list %}
+{% set top_q = (rated_qs | sort(attribute='mean', reverse=true) | first) if rated_qs else none %}
+<div class="prediction-recap" id="prediction-recap" role="status" hidden
+     data-eval-id="{{ result.evaluation_id }}"
+     data-is-ab="0"
+     data-actual-mean="{{ '%.2f'|format(result.scores.overall_mean) if result.scores.overall_mean is not none else '' }}"
+     data-top-dim="{{ top_q.question_id if top_q else '' }}"></div>
+{% endif %}
 {# Report body is shared verbatim with the PDF (see report_pdf.html). #}
 {% include "_report_sections.html" %}
 

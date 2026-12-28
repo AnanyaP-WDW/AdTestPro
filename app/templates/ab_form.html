@@ -307,11 +307,17 @@
     </div>
 </form>
 
-<div class="card pending" id="pending" role="status">
-    <div class="pending__spinner" aria-hidden="true"></div>
-    <p class="pending__title">Running your synthetic A/B test…</p>
-    <p class="pending__note">Extracting Creative A &amp; B, collecting independent pointwise scores, running position-swapped head-to-head comparisons, and computing exact statistics. You can leave this page — reopening brings you back to the live view.</p>
+<div class="card pending pending--studio" id="pending">
+    <p class="pending__title" role="status" aria-live="polite">Running your synthetic A/B test…</p>
     <p class="pending__elapsed tnum" id="pending-elapsed"></p>
+    {% set loader_mode = 'pending' %}
+    {% set loader_is_ab = true %}
+    {% set loader_panel_size = form_values.get('persona_count', persona_count_default) %}
+    {% set loader_personas_done = 0 %}
+    {% set loader_stage = 'RECEIVED' %}
+    {% set loader_eval_id = '' %}
+    {% include "_panel_loader.html" %}
+    <p class="pending__note" style="margin-top:16px;">Extracting Creative A &amp; B, collecting independent pointwise scores, running position-swapped head-to-head comparisons, and computing exact statistics. You can leave this page — reopening brings you back to the live view.</p>
 </div>
 
 {% endblock %}

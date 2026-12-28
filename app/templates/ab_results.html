@@ -4,6 +4,14 @@
 {% block page_title %}Synthetic A/B test report{% endblock %}
 {% block page_sub %}Within-subject paired comparison with position-swap debiasing and exact small-sample statistical validation.{% endblock %}
 {% block content %}
+{% if result and result.stats %}
+<div class="prediction-recap" id="prediction-recap" role="status" hidden
+     data-eval-id="{{ result.evaluation_id }}"
+     data-is-ab="1"
+     data-actual-winner="{{ result.stats.winner }}"
+     data-label-a="{{ label_a }}"
+     data-label-b="{{ label_b }}"></div>
+{% endif %}
 {# Report body is shared verbatim with the PDF (see ab_report_pdf.html). #}
 {% include "_ab_report_sections.html" %}
 

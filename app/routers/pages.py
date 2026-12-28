@@ -815,6 +815,12 @@ def _settings_ctx(request: Request, *, saved: bool = False,
     revealed_value = ""
     if revealed_key_id:
         revealed_value = next((k.key for k in cur.keys if k.id == revealed_key_id), "")
+    explicit_model = str(values.get("model", "") or "").strip()
+    effective_primary = (
+        explicit_model
+        or os.getenv("ADTESTPRO_MODEL", "").strip()
+        or DEFAULT_MODEL
+    )
     return {
         "ready": ready, "ready_missing": missing, "nav": "settings",
         "saved": saved, "probe_result": probe_result,
@@ -830,6 +836,8 @@ def _settings_ctx(request: Request, *, saved: bool = False,
         "selected_pool_models": selected, "pool_warning": pool_warning,
         "provider_warnings": mismatch_warnings(cur),
         "default_base_url": DEFAULT_BASE_URL, "default_model": DEFAULT_MODEL,
+        "effective_primary_model": effective_primary,
+        "explicit_primary_model": explicit_model,
     }
 
 
@@ -955,6 +963,7 @@ async def save_settings_page(
     request: Request,
     action: str = Form("save"),
     model: str = Form(""),
+    set_primary_model: str = Form(""),
     image_model: str = Form(""),
     timeout_s: str = Form(""),
     key_id: str = Form(""),
@@ -985,16 +994,26 @@ async def save_settings_page(
     checked = [str(v).strip() for v in form.getlist("pool_models") if str(v).strip()]
     merged, pool_warning = _merge_pool(checked)
     errs: dict[str, str] = {}
+    chosen_model = model.strip()
+    if set_primary_model.strip():
+        from app.core.settings import SUPPORTED_POOL_MODELS
+
+        allowed_ids = {m["id"] for m in SUPPORTED_POOL_MODELS}
+        candidate = set_primary_model.strip()
+        if candidate not in allowed_ids:
+            errs["model"] = "Unknown scoring-pool model."
+        else:
+            chosen_model = candidate
     timeout: Optional[float] = None
     if timeout_s.strip():
         try:
             timeout = float(timeout_s.strip())
         except ValueError:
             errs["timeout_s"] = "Timeout must be a number of seconds."
-    new = replace(cur, model=model.strip(), models=merged, image_model=image_model.strip(),
+    new = replace(cur, model=chosen_model, models=merged, image_model=image_model.strip(),
                   timeout_s=None if "timeout_s" in errs else timeout)
     errs.update(new.validate())
-    values = {"model": model, "image_model": image_model, "timeout_s": timeout_s}
+    values = {"model": chosen_model, "image_model": image_model, "timeout_s": timeout_s}
     selected = checked
     if errs:
         return tpl.TemplateResponse(request, "settings.html",

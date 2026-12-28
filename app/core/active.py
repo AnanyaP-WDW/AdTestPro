@@ -104,6 +104,8 @@ class ActiveRun:
         return {
             "state": "running",
             "evaluation_id": self.evaluation_id,
+            "is_ab": self.evaluation_id.startswith("ab-"),
+            "kind": self.kind,
             "stage": self.stage,
             "stage_label": STAGE_LABELS.get(self.stage, "Working"),
             "percent": self.percent(),
