@@ -595,13 +595,15 @@
         <div class="card__body">
             <h2 class="card__title" id="h-context">Run context {{ tip('The exact creative, campaign objective, and audience brief this screening was grounded in.', 'start') }}</h2>
             <div class="ctx-grid {% if media_kind in ('banner', 'design') %}ctx-grid--wide{% endif %}" style="margin-top: 12px;">
-                {% if thumb_uri %}
-                <img class="ctx-thumb" src="{{ thumb_uri }}" alt="{{ media_label }} preview">
-                {% else %}
-                <div class="ctx-thumb" style="display:flex;align-items:center;justify-content:center;">
-                    <span class="muted small">No creative preview retained for this run</span>
+                <div class="ctx-thumb-wrap">
+                    {% if thumb_uri %}
+                    <img class="ctx-thumb" src="{{ thumb_uri }}" alt="{{ media_label }} preview">
+                    {% else %}
+                    <div class="ctx-thumb" style="display:flex;align-items:center;justify-content:center;">
+                        <span class="muted small">No creative preview retained for this run</span>
+                    </div>
+                    {% endif %}
                 </div>
-                {% endif %}
                 <dl class="ctx-kv">
                     <dt>Creative type</dt><dd>{{ media_label }}{% if media_dims %} · {{ media_dims }}{% endif %}</dd>
                     <dt>Campaign objective</dt><dd>{{ result.brief.campaign_objective if result.brief else '—' }}</dd>

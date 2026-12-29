@@ -242,3 +242,30 @@ def test_flash_poll_and_ab_pdf_watermark_default_and_commercial_opt_out(monkeypa
         assert "background: #fff" in captured_html[0]
         # Watermarked PDF embeds the extra watermark vector layer vs clean PDF.
         assert len(r_wm.content) > len(r_clean.content)
+
+
+def test_flash_poll_pdf_context_grid_survives_page_boundary_split(monkeypatch):
+    """Direct <img> inside a CSS grid crashes WeasyPrint when the grid splits across pages.
+
+    Wrapping the thumbnail in a block container keeps Run context safe across all font metrics.
+    """
+    pytest.importorskip("weasyprint")
+    c = TestClient(app)
+    eid = _run_and_get_id(c, monkeypatch)
+    row = runs_mod.get_run(eid)
+    from app.core.models import EvaluationResult
+
+    result = EvaluationResult.model_validate(row["result"])
+    # Make Run context taller than a single page so WeasyPrint must paginate .ctx-grid.
+    result.brief.product_description = ("Detailed product context line. " * 120).strip()
+    ctx = pages_mod._results_ctx(result, row["question_ids"], row["thumb_uri"], pdf_available=True)
+    ctx.update(
+        for_pdf=True,
+        app_css=pages_mod._app_css(),
+        logo_uri=pages_mod._asset_data_uri("logo.svg"),
+        watermark_uri="",
+    )
+    html = app.state.templates.env.get_template("report_pdf.html").render(**ctx)
+    pdf_bytes = pdf_mod.render_pdf(html)
+    assert pdf_bytes.startswith(b"%PDF")
+    assert len(pdf_bytes) > 5000

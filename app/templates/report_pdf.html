@@ -55,7 +55,7 @@
   details > summary { list-style: none; }
   .ctx-thumb { width: 150px; height: 150px; }
   /* WeasyPrint ignores min-width media queries, so pin fixed print columns. */
-  .ctx-grid { grid-template-columns: 150px 1fr; }
+  .ctx-grid { grid-template-columns: 150px 1fr; break-inside: avoid; }
   .kpi-row { grid-template-columns: repeat(4, 1fr); }
   .score-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .mini-charts { grid-template-columns: 1fr 1fr; gap: 12px; }
