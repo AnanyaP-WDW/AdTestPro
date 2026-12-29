@@ -186,9 +186,30 @@ def test_browser_evaluate_renders_report_sections():
                    "Experimental creative-screening", "not a replacement for human research",
                    'role="img"', "<table", "data:image/jpeg;base64"):
         assert needle in html, needle
-    # order: recommendations before extraction/panel sections
-    assert html.find("Recommended next actions") < html.find('id="evidence"')
-    assert html.find("Recommended next actions") < html.find('id="panel"')
+    # Diagnostic-first section order: memo -> proof -> appendix
+    expected_order = [
+        'id="at-a-glance"',
+        'id="audience-fit"',
+        'id="recommendations"',
+        'id="themes"',
+        'id="visual-summary"',
+        'id="scores"',
+        'id="panel"',
+        'id="evidence"',
+        'id="context"',
+        'id="provenance"',
+    ]
+    positions = [html.find(marker) for marker in expected_order]
+    assert all(p != -1 for p in positions), dict(zip(expected_order, positions))
+    assert positions == sorted(positions), dict(zip(expected_order, positions))
+    # Inside Audience fit & friction: directional readout -> leaks/objections -> buyer slices
+    assert 'class="card card__body creative-anchor"' in html
+    if "Directional readout" in html and "Mean score by buyer slice" in html:
+        pos_readout = html.find("Directional readout")
+        pos_slices = html.find("Mean score by buyer slice")
+        assert pos_readout < pos_slices
+        if "Top objections &amp; proof gaps" in html:
+            assert pos_readout < html.find("Top objections &amp; proof gaps") < pos_slices
     app.state.llm_client = None
 
 

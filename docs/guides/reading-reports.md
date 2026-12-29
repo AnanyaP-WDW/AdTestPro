@@ -24,7 +24,10 @@ Shift your mental model from *"what score did my ad get?"* to **"where does this
 
 ## Web vs. PDF export parity
 
-Both the interactive web report and WeasyPrint PDF (`GET /runs/{id}/report.pdf`) include the **exact same partial template** (`_report_sections.html` or `_ab_report_sections.html`) fed by the same pure-Python view dict — so numbers, charts, and tables cannot disagree.
+Both the interactive web report and WeasyPrint PDF (`GET /runs/{id}/report.pdf`) include the **exact same partial template** (`_report_sections.html` or `_ab_report_sections.html`) fed by the same pure-Python view dict — so numbers, charts, and tables cannot disagree. Both surfaces follow the same **diagnostic-first memo order**:
+
+- **Flash Poll**: `At a glance` (with compact creative anchor) → `Audience fit & friction` (directional readout → message leaks & buyer objections → buyer-slice bars) → `Recommended next actions` → `Audience themes` → `Visual summary` → `Dimension scores` → `Coverage panel` → `Structured extraction` → `Run context` → `Methodology & run receipt`.
+- **A/B Test**: `Verdict` → `Creatives compared` (with decisive split bar) → `Creative diagnosis & next iteration` → `Segment split breakdown` → `Dimension-by-dimension paired lift` → `Statistical validation summary` → `Per-persona paired choices` → `Methodology & run receipt`.
 
 | Surface element | Web report | PDF export |
 |---|---|---|

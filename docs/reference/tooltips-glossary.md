@@ -17,7 +17,6 @@ Every `ⓘ` tooltip rendered in `app/templates/_report_sections.html` (web-only;
 | **Panel *N* personas** | Structured coverage panel spanning your audience pain points, interests, price sensitivity, and skeptical-to-receptive stances. |
 | **Rating cells** | Total persona × dimension ratings collected. Missing or NEI means the creative lacked enough visible detail to judge. |
 | **Overall mean** | Unweighted average across rated dimensions — treat as a directional compass when comparing variants, not a pass/fail grade. |
-| **Run context** | The exact creative, campaign objective, and audience brief this screening was grounded in. |
 | **At a glance** | Your 15-second diagnostic brief: where the ad loses buyers, what already works, and how split the audience is. |
 | **Primary friction** | Lowest-scoring dimension — usually your highest-leverage edit before spending ad budget. |
 | **Strongest lever** | Highest-scoring dimension — preserve this hook, visual, or message when iterating on the creative. |
@@ -26,17 +25,18 @@ Every `ⓘ` tooltip rendered in `app/templates/_report_sections.html` (web-only;
 | **Audience fit & friction** | Breaks down frozen panel ratings by buyer type so you can see who this creative resonates with and who bounces. |
 | **Directional readout** | Deterministic plain-English diagnosis of the main creative leak and best vs. worst-fitting buyer slice. |
 | **Probe target CTA** | Ask the panel participant directed questions — find out why they scored low or test a headline tweak while original scores stay frozen. |
-| **Mean score by buyer slice** | Average rating grouped by stance, price sensitivity, pain point, and interest. Amber bars (<3.0) flag segments that bounce. |
 | **Message & information leaks** | Essential details (brand, price, offer, CTA) that were unreadable or missing in the creative, forcing buyers to guess. |
 | **Top objections & proof gaps** | Recurring doubts and missing evidence cited by hesitant buyers. Click any persona ID to ask them directed follow-up questions. |
-| **Visual summary** | Four visual lenses on the exact same frozen panel ratings: average scores, distribution shapes, per-persona heatmap, and dimension profile. |
+| **Mean score by buyer slice** | Average rating grouped by stance, price sensitivity, pain point, and interest. Amber bars (<3.0) flag segments that bounce. |
 | **Recommended next actions** | Concrete copy, proof, and layout changes linked directly to visible ad elements and panel objections. |
-| **Dimension scores** | Per-rubric statistics computed in pure Python: mean, median, standard deviation (SD = spread of opinions), and rating counts. |
 | **Audience themes** | Recurring reasons behind the scores. Minority objections are preserved separately instead of averaged away; click any persona ID to probe them. |
 | **Sentiment mix** | Count of synthesized themes grouped by positive, negative, mixed, or minority buyer reactions. |
+| **Visual summary** | Four visual lenses on the exact same frozen panel ratings: average scores, distribution shapes, per-persona heatmap, and dimension profile. |
+| **Dimension scores** | Per-rubric statistics computed in pure Python: mean, median, standard deviation (SD = spread of opinions), and rating counts. |
+| **Coverage panel** | How the synthetic panel was balanced across stances, familiarity, and price sensitivity. Open any persona to read their context or probe them with directed questions. |
 | **Structured extraction** | Verifiable facts visible in the creative (text, brand, price, CTA) separated from subjective AI reads. Missing items stay unknown. |
 | **Observation confidence** | How clearly the vision model could read each visible element in your creative. Low confidence often signals cluttered text or low contrast. |
-| **Coverage panel** | How the synthetic panel was balanced across stances, familiarity, and price sensitivity. Open any persona to read their context or probe them with directed questions. |
+| **Run context** | The exact creative, campaign objective, and audience brief this screening was grounded in. |
 | **Methodology & run receipt** | How this Flash Poll was run, which models scored the panel, and the full audit receipt (tokens, latency, estimated cost, and code revision). |
 
 ---

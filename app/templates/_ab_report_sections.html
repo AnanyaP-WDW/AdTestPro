@@ -115,52 +115,6 @@
                 </div>
             </article>
         </div>
-    </section>
-
-    <!-- 3 · Headline Statistical KPIs -->
-    <section class="report__section" aria-labelledby="h-kpis">
-        <div class="report__heading">
-            <h2 id="h-kpis">Statistical validation summary</h2>
-            <p class="small muted">All p-values, confidence intervals, and verdicts are computed deterministically in Python before synthesis runs.</p>
-        </div>
-        <div class="kpi-row">
-            <div class="kpi">
-                <p class="kpi__label">Head-to-head preference {{ tip(stat_tooltips.head_to_head, 'start') }}</p>
-                <p class="kpi__val tnum">{{ stats.wins_b }}B – {{ stats.wins_a }}A</p>
-                <p class="kpi__sub tnum">
-                    {{ total_ties }} {{ 'tie' if total_ties == 1 else 'ties' }} ·
-                    Sign test {{ sign_test_p_clause }} {{ tip(stat_tooltips.sign_test) }}<br>
-                    B share 95% CI: {{ win_ci_pct }} {{ tip(stat_tooltips.wilson_ci) }}
-                </p>
-            </div>
-            <div class="kpi">
-                <p class="kpi__label">Composite lift (B − A) {{ tip(stat_tooltips.composite_delta) }}</p>
-                <p class="kpi__val tnum">{{ composite_delta_fmt }}</p>
-                <p class="kpi__sub tnum">
-                    95% CI {{ composite_ci_fmt }}<br>
-                    Wilcoxon {{ composite_p_clause }} {{ tip(stat_tooltips.wilcoxon_p) }}
-                </p>
-            </div>
-            <div class="kpi">
-                <p class="kpi__label">Position consistency {{ tip(stat_tooltips.position_consistency) }}</p>
-                <p class="kpi__val tnum">{{ consistency_pct }}%</p>
-                <p class="kpi__sub tnum">
-                    {% if result.swap_debias %}
-                    {{ stats.position_flipped_ties }} order {{ 'flip' if stats.position_flipped_ties == 1 else 'flips' }} forced to tie
-                    {% else %}
-                    Counterbalanced single-pass mode
-                    {% endif %}
-                </p>
-            </div>
-            <div class="kpi">
-                <p class="kpi__label">Holm-significant rubrics {{ tip(stat_tooltips.holm_p, 'end') }}</p>
-                <p class="kpi__val tnum">{{ significant_dims_count }} / {{ dim_rows|length }}</p>
-                <p class="kpi__sub">
-                    Holm-Bonferroni FWER &alpha; = 0.05<br>
-                    Panel n = {{ panel_size }}{% if stats.low_power_warning %} (low power){% endif %}
-                </p>
-            </div>
-        </div>
 
         {% if stats.decisive_n > 0 %}
         <div class="card" style="margin-top:12px;">
@@ -179,7 +133,107 @@
         {% endif %}
     </section>
 
-    <!-- 4 · Per-Dimension Paired Lift (SVG + Exact Stats Table) -->
+    <!-- 3 · Creative Diagnosis & Next Iteration -->
+    {% if result.synthesis.winner_reasons or result.synthesis.loser_strengths or result.synthesis.segment_notes or result.synthesis.recommendations %}
+    <section class="report__section" aria-labelledby="h-synthesis">
+        <div class="report__heading">
+            <h2 id="h-synthesis">Creative diagnosis &amp; next iteration</h2>
+            <p class="small muted">Evidence-linked synthesis — explains why the winner led and what to steal from the runner-up for Variant C.</p>
+        </div>
+        <div class="ab-synth-grid">
+            {% if result.synthesis.winner_reasons %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Why {{ winner_name if stats.winner != 'tie' else 'the panel split' }}</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.winner_reasons %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.loser_strengths %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">What the other creative did better (steal for Variant C)</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.loser_strengths %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.segment_notes %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Segment &amp; minority views</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.segment_notes %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+
+            {% if result.synthesis.recommendations %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">Recommended next tests</h3>
+                    <ul class="ab-bullet-list">
+                        {% for item in result.synthesis.recommendations %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 4 · Buyer Segment Splits -->
+    {% if segment_splits %}
+    <section class="report__section" aria-labelledby="h-segments">
+        <div class="report__heading">
+            <h2 id="h-segments">Segment split breakdown {{ tip(stat_tooltips.segment_split) }}</h2>
+            <p class="small muted">Do different buyer slices prefer different creatives? Great for audience-matched ad sets.</p>
+        </div>
+        {% if has_divergent_segments %}
+        <div class="alert alert--warn" role="note" style="margin-bottom:12px;">
+            <p class="alert__title">Divergent buyer preferences detected</p>
+            <p>Different segments favored different creatives. Rather than declaring one universal winner, consider matching each variant to its winning audience slice.</p>
+        </div>
+        {% endif %}
+        <div class="ab-segment-grid">
+            {% for slice in segment_splits %}
+            <div class="card">
+                <div class="card__body">
+                    <h3 class="ab-subhead">{{ slice.title }}</h3>
+                    <table class="ab-mini-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Slice</th>
+                                <th scope="col" class="tnum">n</th>
+                                <th scope="col" class="tnum">Wins (A / B / T)</th>
+                                <th scope="col" class="tnum">Δ (B−A)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in slice.rows %}
+                            <tr>
+                                <td>{{ r.label }}</td>
+                                <td class="tnum">{{ r.count }}</td>
+                                <td class="tnum">{{ r.wins_a }} / {{ r.wins_b }} / {{ r.ties }}</td>
+                                <td class="tnum"><strong>{{ r.delta_fmt }}</strong></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- 5 · Per-Dimension Paired Lift (SVG + Exact Stats Table) -->
     {% if dim_rows %}
     <section class="report__section" aria-labelledby="h-dims">
         <div class="report__heading">
@@ -241,105 +295,51 @@
     </section>
     {% endif %}
 
-    <!-- 5 · Buyer Segment Splits -->
-    {% if segment_splits %}
-    <section class="report__section" aria-labelledby="h-segments">
+    <!-- 6 · Statistical Validation Summary -->
+    <section class="report__section" aria-labelledby="h-kpis">
         <div class="report__heading">
-            <h2 id="h-segments">Segment split breakdown {{ tip(stat_tooltips.segment_split) }}</h2>
-            <p class="small muted">Do different buyer slices prefer different creatives? Great for audience-matched ad sets.</p>
+            <h2 id="h-kpis">Statistical validation summary</h2>
+            <p class="small muted">All p-values, confidence intervals, and verdicts are computed deterministically in Python before synthesis runs.</p>
         </div>
-        {% if has_divergent_segments %}
-        <div class="alert alert--warn" role="note" style="margin-bottom:12px;">
-            <p class="alert__title">Divergent buyer preferences detected</p>
-            <p>Different segments favored different creatives. Rather than declaring one universal winner, consider matching each variant to its winning audience slice.</p>
-        </div>
-        {% endif %}
-        <div class="ab-segment-grid">
-            {% for slice in segment_splits %}
-            <div class="card">
-                <div class="card__body">
-                    <h3 class="ab-subhead">{{ slice.title }}</h3>
-                    <table class="ab-mini-table">
-                        <thead>
-                            <tr>
-                                <th scope="col">Slice</th>
-                                <th scope="col" class="tnum">n</th>
-                                <th scope="col" class="tnum">Wins (A / B / T)</th>
-                                <th scope="col" class="tnum">Δ (B−A)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for r in slice.rows %}
-                            <tr>
-                                <td>{{ r.label }}</td>
-                                <td class="tnum">{{ r.count }}</td>
-                                <td class="tnum">{{ r.wins_a }} / {{ r.wins_b }} / {{ r.ties }}</td>
-                                <td class="tnum"><strong>{{ r.delta_fmt }}</strong></td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
+        <div class="kpi-row">
+            <div class="kpi">
+                <p class="kpi__label">Head-to-head preference {{ tip(stat_tooltips.head_to_head, 'start') }}</p>
+                <p class="kpi__val tnum">{{ stats.wins_b }}B – {{ stats.wins_a }}A</p>
+                <p class="kpi__sub tnum">
+                    {{ total_ties }} {{ 'tie' if total_ties == 1 else 'ties' }} ·
+                    Sign test {{ sign_test_p_clause }} {{ tip(stat_tooltips.sign_test) }}<br>
+                    B share 95% CI: {{ win_ci_pct }} {{ tip(stat_tooltips.wilson_ci) }}
+                </p>
             </div>
-            {% endfor %}
+            <div class="kpi">
+                <p class="kpi__label">Composite lift (B − A) {{ tip(stat_tooltips.composite_delta) }}</p>
+                <p class="kpi__val tnum">{{ composite_delta_fmt }}</p>
+                <p class="kpi__sub tnum">
+                    95% CI {{ composite_ci_fmt }}<br>
+                    Wilcoxon {{ composite_p_clause }} {{ tip(stat_tooltips.wilcoxon_p) }}
+                </p>
+            </div>
+            <div class="kpi">
+                <p class="kpi__label">Position consistency {{ tip(stat_tooltips.position_consistency) }}</p>
+                <p class="kpi__val tnum">{{ consistency_pct }}%</p>
+                <p class="kpi__sub tnum">
+                    {% if result.swap_debias %}
+                    {{ stats.position_flipped_ties }} order {{ 'flip' if stats.position_flipped_ties == 1 else 'flips' }} forced to tie
+                    {% else %}
+                    Counterbalanced single-pass mode
+                    {% endif %}
+                </p>
+            </div>
+            <div class="kpi">
+                <p class="kpi__label">Holm-significant rubrics {{ tip(stat_tooltips.holm_p, 'end') }}</p>
+                <p class="kpi__val tnum">{{ significant_dims_count }} / {{ dim_rows|length }}</p>
+                <p class="kpi__sub">
+                    Holm-Bonferroni FWER &alpha; = 0.05<br>
+                    Panel n = {{ panel_size }}{% if stats.low_power_warning %} (low power){% endif %}
+                </p>
+            </div>
         </div>
     </section>
-    {% endif %}
-
-    <!-- 6 · Comparative Synthesis (Actionable Takeaways) -->
-    {% if result.synthesis.winner_reasons or result.synthesis.loser_strengths or result.synthesis.segment_notes or result.synthesis.recommendations %}
-    <section class="report__section" aria-labelledby="h-synthesis">
-        <div class="report__heading">
-            <h2 id="h-synthesis">Creative diagnosis &amp; next iteration</h2>
-            <p class="small muted">Evidence-linked synthesis — explains why the winner led and what to steal from the runner-up for Variant C.</p>
-        </div>
-        <div class="ab-synth-grid">
-            {% if result.synthesis.winner_reasons %}
-            <div class="card">
-                <div class="card__body">
-                    <h3 class="ab-subhead">Why {{ winner_name if stats.winner != 'tie' else 'the panel split' }}</h3>
-                    <ul class="ab-bullet-list">
-                        {% for item in result.synthesis.winner_reasons %}<li>{{ item }}</li>{% endfor %}
-                    </ul>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if result.synthesis.loser_strengths %}
-            <div class="card">
-                <div class="card__body">
-                    <h3 class="ab-subhead">What the other creative did better (steal for Variant C)</h3>
-                    <ul class="ab-bullet-list">
-                        {% for item in result.synthesis.loser_strengths %}<li>{{ item }}</li>{% endfor %}
-                    </ul>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if result.synthesis.segment_notes %}
-            <div class="card">
-                <div class="card__body">
-                    <h3 class="ab-subhead">Segment &amp; minority views</h3>
-                    <ul class="ab-bullet-list">
-                        {% for item in result.synthesis.segment_notes %}<li>{{ item }}</li>{% endfor %}
-                    </ul>
-                </div>
-            </div>
-            {% endif %}
-
-            {% if result.synthesis.recommendations %}
-            <div class="card">
-                <div class="card__body">
-                    <h3 class="ab-subhead">Recommended next tests</h3>
-                    <ul class="ab-bullet-list">
-                        {% for item in result.synthesis.recommendations %}<li>{{ item }}</li>{% endfor %}
-                    </ul>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-    </section>
-    {% endif %}
 
     <!-- 7 · Per-Persona Paired Decisions + Probe Triggers -->
     {% if persona_rows %}
