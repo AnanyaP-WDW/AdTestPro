@@ -66,12 +66,37 @@ def test_web_and_pdf_render_the_same_sections(monkeypatch):
     web = env.get_template("_report_sections.html").render(**ctx, for_pdf=False)
     pdf = env.get_template("_report_sections.html").render(**ctx, for_pdf=True)
 
-    for heading in ("Run context", "At a glance", "Audience fit &amp; friction",
-                    "Visual summary", "Recommended next actions",
-                    "Dimension scores", "Audience themes", "Structured extraction",
-                    "Coverage panel"):
-        assert heading in web, heading
-        assert heading in pdf, heading
+    expected_order = [
+        'id="at-a-glance"',
+        'id="audience-fit"',
+        'id="recommendations"',
+        'id="themes"',
+        'id="visual-summary"',
+        'id="scores"',
+        'id="panel"',
+        'id="evidence"',
+        'id="context"',
+        'id="provenance"',
+    ]
+    for surface, html in (("web", web), ("pdf", pdf)):
+        for heading in ("Run context", "At a glance", "Audience fit &amp; friction",
+                        "Visual summary", "Recommended next actions",
+                        "Dimension scores", "Audience themes", "Structured extraction",
+                        "Coverage panel", "Methodology &amp; run receipt"):
+            assert heading in html, (surface, heading)
+        positions = [html.find(m) for m in expected_order]
+        assert all(p != -1 for p in positions), (surface, dict(zip(expected_order, positions)))
+        assert positions == sorted(positions), (surface, dict(zip(expected_order, positions)))
+        # Leaks/objections precede buyer-slice bars inside Audience fit & friction
+        if "Directional readout" in html and "Mean score by buyer slice" in html:
+            pos_readout = html.find("Directional readout")
+            pos_slices = html.find("Mean score by buyer slice")
+            assert pos_readout < pos_slices, surface
+            if "Top objections &amp; proof gaps" in html:
+                assert pos_readout < html.find("Top objections &amp; proof gaps") < pos_slices, surface
+    # Compact creative anchor renders on both surfaces; jump link is web-only.
+    assert 'creative-anchor' in web and 'creative-anchor' in pdf
+    assert 'href="#context"' in web and 'href="#context"' not in pdf
     # Decision-relevant persona specifics render on both surfaces.
     assert "Objections:" in web and "Objections:" in pdf
     assert "Proof needs:" in web and "Proof needs:" in pdf
@@ -84,6 +109,44 @@ def test_web_and_pdf_render_the_same_sections(monkeypatch):
     # distribution curve graphs appear on both surfaces.
     assert "dist-graph__img" in web and "dist-graph__img" in pdf
     assert "report.pdf" in web and "report.pdf" not in pdf
+    assert "data-probe-persona" in web and "data-probe-persona" not in pdf
+    assert "tooltip__text" in web and "tooltip__text" not in pdf
+
+
+def test_ab_web_and_pdf_render_diagnostic_section_order():
+    """A/B web and PDF both put verdict, creatives, diagnosis, and segment splits before stats tables."""
+    c = TestClient(app)
+    ab_id = _run_ab_and_get_id(c)
+    row = runs_mod.get_run(ab_id)
+    from app.core.models import ABTestResult
+
+    result = ABTestResult.model_validate(row["result"])
+    ctx = pages_mod._ab_results_ctx(
+        result,
+        row["question_ids"],
+        row.get("thumb_uri"),
+        row.get("thumb_uri_b"),
+        pdf_available=True,
+    )
+    env = app.state.templates.env
+    web = env.get_template("_ab_report_sections.html").render(**ctx, for_pdf=False)
+    pdf = env.get_template("_ab_report_sections.html").render(**ctx, for_pdf=True)
+
+    expected_order = [
+        'id="h-verdict"',
+        'id="h-creatives"',
+        'class="ab-split-bar"',
+        'id="h-synthesis"',
+        'id="h-segments"',
+        'id="h-dims"',
+        'id="h-kpis"',
+        'id="h-personas"',
+        'id="h-method"',
+    ]
+    for surface, html in (("web", web), ("pdf", pdf)):
+        positions = [html.find(m) for m in expected_order]
+        assert all(p != -1 for p in positions), (surface, dict(zip(expected_order, positions)))
+        assert positions == sorted(positions), (surface, dict(zip(expected_order, positions)))
     assert "data-probe-persona" in web and "data-probe-persona" not in pdf
     assert "tooltip__text" in web and "tooltip__text" not in pdf
 

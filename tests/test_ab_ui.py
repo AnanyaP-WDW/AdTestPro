@@ -76,6 +76,23 @@ def test_ab_browser_evaluate_runs_list_detail_and_pdf_parity():
     assert 'class="tooltip' in html
     assert "onclick=" not in html
 
+    # Diagnostic-first A/B section order: verdict & creatives (+ split bar) ->
+    # diagnosis & segment splits -> dimension lift & stat gates -> personas & receipt.
+    ab_order = [
+        'id="h-verdict"',
+        'id="h-creatives"',
+        'class="ab-split-bar"',
+        'id="h-synthesis"',
+        'id="h-segments"',
+        'id="h-dims"',
+        'id="h-kpis"',
+        'id="h-personas"',
+        'id="h-method"',
+    ]
+    ab_positions = [html.find(m) for m in ab_order]
+    assert all(p != -1 for p in ab_positions), dict(zip(ab_order, ab_positions))
+    assert ab_positions == sorted(ab_positions), dict(zip(ab_order, ab_positions))
+
     # Stored in SQLite as run_type='ab_test'
     rows = runs_mod.list_runs()
     assert len(rows) == 1

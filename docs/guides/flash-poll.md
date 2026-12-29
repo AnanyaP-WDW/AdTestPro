@@ -74,7 +74,7 @@ flowchart TD
 
 <figure class="atp-shot">
   <img src="../assets/images/flash-poll-report.png" alt="Flash Poll report showing KPI cards, buyer-fit readout, and dimension scores">
-  <figcaption>Top of a completed Flash Poll report — status strip, Run context, At a glance KPIs, and Audience fit &amp; friction diagnostics.</figcaption>
+  <figcaption>Top of a completed Flash Poll report — status strip, At a glance diagnostic brief, Audience fit &amp; friction leaks, and Recommended next actions.</figcaption>
 </figure>
 
 ### Distribution curves & collapsible warnings
