@@ -1,4 +1,4 @@
 # Cloud-only Python dependencies (installed by cloud/Dockerfile.engine only;
 # root requirements.txt stays slim for open-source single-user deployments).
-psycopg[binary]==3.2.6
-psycopg-pool==3.2.6
+psycopg[binary]==3.3.11
+psycopg-pool==3.3.4
